@@ -1,11 +1,12 @@
+import { useState } from 'react';
 import { Eye, ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 
 /**
- * CatalogProductCard — Customer showcase grid card showing photo, brand pill,
- * category, Khmer/English names, retail price, and quick-view action.
+ * CatalogProductCard — Customer showcase grid card showing photo with lazy loading,
+ * brand pill, category, Khmer/English names, retail price, and quick-view action.
  */
 export default function CatalogProductCard({
   product,
@@ -14,19 +15,35 @@ export default function CatalogProductCard({
   categoryName,
   onSelectProduct,
 }) {
+  const [imageError, setImageError] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
+
   return (
     <Card className="group overflow-hidden rounded-2xl border border-border bg-card hover:border-[#000080]/50 hover:shadow-lg hover:shadow-black/5 transition-all duration-200 flex flex-col justify-between">
       {/* Image Container with Zoom effect */}
       <div
         onClick={() => onSelectProduct(product)}
-        className="relative w-full aspect-square bg-muted/60 overflow-hidden cursor-pointer flex items-center justify-center border-b border-border/60"
+        className="relative w-full aspect-square bg-muted/50 overflow-hidden cursor-pointer flex items-center justify-center border-b border-border/60"
       >
-        {product.image_url ? (
-          <img
-            src={product.image_url}
-            alt={product.name_en || product.name_kh}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-          />
+        {product.image_url && !imageError ? (
+          <>
+            {!imageLoaded && (
+              <div className="absolute inset-0 bg-muted/80 animate-pulse flex items-center justify-center">
+                <ImageIcon className="w-8 h-8 opacity-20 text-muted-foreground" />
+              </div>
+            )}
+            <img
+              src={product.image_url}
+              alt={product.name_en || product.name_kh || 'Product Image'}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setImageLoaded(true)}
+              onError={() => setImageError(true)}
+              className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-105 ${
+                imageLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center gap-1.5 text-muted-foreground p-4">
             <ImageIcon className="w-10 h-10 opacity-30" />
@@ -35,7 +52,7 @@ export default function CatalogProductCard({
         )}
 
         {brandName && (
-          <div className="absolute top-2.5 left-2.5">
+          <div className="absolute top-2.5 left-2.5 pointer-events-none">
             <Badge className="bg-[#000080]/90 text-white hover:bg-[#000080] border-none text-[10px] font-bold px-2 py-0.5 shadow-sm">
               {brandName}
             </Badge>
@@ -48,7 +65,7 @@ export default function CatalogProductCard({
             e.stopPropagation();
             onSelectProduct(product);
           }}
-          className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-card/90 text-foreground border border-border shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-card"
+          className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-card/90 text-foreground border border-border shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-card focus:opacity-100"
           title="Quick Preview"
         >
           <Eye className="w-4 h-4 text-[#000080] dark:text-blue-400" />
@@ -100,4 +117,3 @@ export default function CatalogProductCard({
     </Card>
   );
 }
-
