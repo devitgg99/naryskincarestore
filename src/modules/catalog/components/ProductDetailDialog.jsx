@@ -17,6 +17,7 @@ export default function ProductDetailDialog({
   sellingPrice,
   brandName,
   categoryName,
+  inStock = true,
   onClose,
   inCartQty = 0,
   onAddToCart,
@@ -124,8 +125,8 @@ export default function ProductDetailDialog({
                   <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
                     Availability
                   </span>
-                  <Badge variant="outline" className="mt-1 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 font-semibold">
-                    In Stock
+                  <Badge variant="outline" className={`mt-1 font-semibold ${inStock ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5' : 'border-border text-muted-foreground bg-muted'}`}>
+                    {inStock ? 'In Stock' : 'Out of Stock'}
                   </Badge>
                 </div>
 
@@ -179,6 +180,7 @@ export default function ProductDetailDialog({
                     <button
                       type="button"
                       onClick={handleIncrement}
+                      disabled={!inStock}
                       className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#000080] text-white hover:bg-[#000080]/90 active:scale-95 transition-all dark:bg-blue-600"
                       title="Increase quantity"
                     >
@@ -190,6 +192,7 @@ export default function ProductDetailDialog({
                 <div className="flex gap-2 pt-1">
                   <Button
                     onClick={handleAddOrUpdateCart}
+                    disabled={!inStock}
                     className={`flex-1 h-11 rounded-xl text-xs sm:text-sm font-bold gap-2 transition-all ${
                       justAdded
                         ? 'bg-emerald-600 hover:bg-emerald-600 text-white'

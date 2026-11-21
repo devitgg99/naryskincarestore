@@ -45,7 +45,7 @@ export default function UserProductCatalog({
   const [selectedProductDetails, setSelectedProductDetails] = useState(null);
 
   // Customer Shopping Bag & Checkout Dialogs
-  const cart = useCustomerCart();
+  const cart = useCustomerCart(currentUser?.id);
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [placedOrderData, setPlacedOrderData] = useState(null);
 
@@ -133,6 +133,15 @@ export default function UserProductCatalog({
     categories.forEach((c) => { map[c.id] = c.name; });
     return map;
   }, [categories]);
+
+  const stockByProduct = useMemo(() => {
+    const stock = new Map();
+    prices.forEach((entry) => {
+      const quantity = Math.max(0, Number(entry.stock_qty) || 0);
+      stock.set(entry.product_id, (stock.get(entry.product_id) || 0) + quantity);
+    });
+    return stock;
+  }, [prices]);
 
   const getProductSellingPrice = useCallback((product) => {
     if (product.selling_price && Number(product.selling_price) > 0) {
@@ -555,6 +564,7 @@ export default function UserProductCatalog({
                   sellingPrice={getProductSellingPrice(product)}
                   brandName={product.brand_id ? brandMap[product.brand_id] : null}
                   categoryName={product.category_id ? categoryMap[product.category_id] : null}
+                  inStock={(stockByProduct.get(product.id) || 0) > 0}
                   onSelectProduct={setSelectedProductDetails}
                   inCartQty={cart.getItemQuantity(product.id)}
                   onAddToCart={(prod, price) => cart.addToCart(prod, price, 1)}
@@ -595,6 +605,7 @@ export default function UserProductCatalog({
         sellingPrice={selectedProductDetails ? getProductSellingPrice(selectedProductDetails) : 0}
         brandName={selectedProductDetails?.brand_id ? brandMap[selectedProductDetails.brand_id] : null}
         categoryName={selectedProductDetails?.category_id ? categoryMap[selectedProductDetails.category_id] : null}
+        inStock={selectedProductDetails ? (stockByProduct.get(selectedProductDetails.id) || 0) > 0 : false}
         onClose={() => setSelectedProductDetails(null)}
         inCartQty={selectedProductDetails ? cart.getItemQuantity(selectedProductDetails.id) : 0}
         onAddToCart={(prod, price, qty) => cart.setCartQuantity(prod.id, qty, prod, price)}

@@ -6,10 +6,11 @@ const CART_STORAGE_KEY = 'wsp_customer_cart';
  * useCustomerCart — Lightweight, persistent shopping cart hook for the customer catalog.
  * Stores items in localStorage with automatic quantity aggregation and subtotal calculations.
  */
-export function useCustomerCart() {
+export function useCustomerCart(userId = 'guest') {
+  const storageKey = `${CART_STORAGE_KEY}:${userId || 'guest'}`;
   const [cartItems, setCartItems] = useState(() => {
     try {
-      const stored = localStorage.getItem(CART_STORAGE_KEY);
+      const stored = localStorage.getItem(storageKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
@@ -26,14 +27,14 @@ export function useCustomerCart() {
   useEffect(() => {
     try {
       if (cartItems.length > 0) {
-        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+        localStorage.setItem(storageKey, JSON.stringify(cartItems));
       } else {
-        localStorage.removeItem(CART_STORAGE_KEY);
+        localStorage.removeItem(storageKey);
       }
     } catch (err) {
       console.warn('Failed to save customer cart to localStorage:', err);
     }
-  }, [cartItems]);
+  }, [cartItems, storageKey]);
 
   const getItemQuantity = useCallback(
     (productId) => {
@@ -161,11 +162,11 @@ export function useCustomerCart() {
   const clearCart = useCallback(() => {
     setCartItems([]);
     try {
-      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.removeItem(storageKey);
     } catch {
       // Ignore
     }
-  }, []);
+  }, [storageKey]);
 
   const totalItems = useMemo(() => {
     return cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);

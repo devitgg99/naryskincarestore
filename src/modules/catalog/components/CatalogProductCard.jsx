@@ -15,6 +15,7 @@ export default function CatalogProductCard({
   sellingPrice,
   brandName,
   categoryName,
+  inStock = true,
   onSelectProduct,
   inCartQty = 0,
   onAddToCart,
@@ -97,6 +98,12 @@ export default function CatalogProductCard({
             <span />
           )}
 
+          {!inStock && (
+            <Badge className="bg-muted text-muted-foreground border border-border text-[10px] font-bold px-2 py-0.5 shadow-sm">
+              Out of stock
+            </Badge>
+          )}
+
           {inCartQty > 0 && (
             <Badge className="bg-emerald-600 text-white font-mono text-[10px] font-bold px-2 py-0.5 shadow-sm animate-fade-slide">
               {inCartQty} in bag
@@ -167,7 +174,8 @@ export default function CatalogProductCard({
               <button
                 type="button"
                 onClick={handleIncrement}
-                className="w-7 h-7 rounded-lg flex items-center justify-center bg-[#000080] text-white hover:bg-[#000080]/90 active:scale-90 transition-all cursor-pointer dark:bg-blue-600"
+                disabled={!inStock}
+                className="w-7 h-7 rounded-lg flex items-center justify-center bg-[#000080] text-white hover:bg-[#000080]/90 active:scale-90 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed dark:bg-blue-600"
                 title="Increase quantity"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -188,10 +196,11 @@ export default function CatalogProductCard({
               <Button
                 size="sm"
                 onClick={handleAdd}
-                className="h-8 px-3 text-xs font-bold bg-[#000080] hover:bg-[#000080]/90 text-white rounded-xl gap-1 shadow-xs cursor-pointer dark:bg-blue-600 dark:hover:bg-blue-500"
+                disabled={!inStock}
+                className="h-8 px-3 text-xs font-bold bg-[#000080] hover:bg-[#000080]/90 text-white rounded-xl gap-1 shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed dark:bg-blue-600 dark:hover:bg-blue-500"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add</span>
+                {inStock ? <Plus className="w-3.5 h-3.5" /> : null}
+                <span>{inStock ? 'Add' : 'Sold out'}</span>
               </Button>
             </div>
           )}

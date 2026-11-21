@@ -175,6 +175,12 @@ export default function CustomerOrderBagModal({
       return;
     }
 
+    if (deliveryType === 'delivery' && !deliveryAddress.trim()) {
+      setFormError('Please enter a delivery address, or choose store pickup.');
+      telegramNotification('error');
+      return;
+    }
+
     setFormError('');
     setIsSubmitting(true);
     telegramHaptic('medium');
