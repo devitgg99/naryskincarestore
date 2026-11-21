@@ -457,7 +457,7 @@ export const db = {
     if (client) {
       // Create order
       const orderInsertPayload = {
-        customer_id: orderObj.customer_id,
+        customer_id: isValidUUID(orderObj.customer_id) ? orderObj.customer_id : null,
         delivery_fee: orderObj.delivery_fee,
         total_amount: orderObj.total_amount,
         status: orderObj.status || 'pending',

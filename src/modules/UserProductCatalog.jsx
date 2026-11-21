@@ -12,6 +12,7 @@ import {
   Layers,
   Infinity as InfinityIcon,
   ArrowUp,
+  ArrowRight,
 } from 'lucide-react';
 import { telegramHaptic, setTelegramBackButton } from '../services/telegram';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,9 @@ import CatalogProductCard from './catalog/components/CatalogProductCard';
 import ProductDetailDialog from './catalog/components/ProductDetailDialog';
 import CatalogPagination from './catalog/components/CatalogPagination';
 import CatalogInfiniteScroll from './catalog/components/CatalogInfiniteScroll';
+import CustomerOrderBagModal from './catalog/components/CustomerOrderBagModal';
+import OrderSuccessDialog from './catalog/components/OrderSuccessDialog';
+import { useCustomerCart } from '../hooks/useCustomerCart';
 
 export default function UserProductCatalog({
   products = [],
@@ -31,12 +35,19 @@ export default function UserProductCatalog({
   onLogout,
   theme,
   toggleTheme,
+  showToast,
+  onOrderSubmitted,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBrand, setSelectedBrand] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortBy, setSortBy] = useState('default'); // 'default' | 'price-asc' | 'price-desc' | 'name-asc'
   const [selectedProductDetails, setSelectedProductDetails] = useState(null);
+
+  // Customer Shopping Bag & Checkout Dialogs
+  const cart = useCustomerCart();
+  const [isCartModalOpen, setIsCartModalOpen] = useState(false);
+  const [placedOrderData, setPlacedOrderData] = useState(null);
 
   // Performance Navigation States: Pagination vs Infinite Scroll
   const [displayMode, setDisplayMode] = useState(
@@ -52,9 +63,19 @@ export default function UserProductCatalog({
 
   const catalogSectionRef = useRef(null);
 
-  // Sync Telegram native BackButton with product modal state
+  // Sync Telegram native BackButton with modal states (bag modal > product detail > inactive)
   useEffect(() => {
-    if (selectedProductDetails) {
+    if (placedOrderData) {
+      telegramHaptic('light');
+      setTelegramBackButton(true, () => {
+        setPlacedOrderData(null);
+      });
+    } else if (isCartModalOpen) {
+      telegramHaptic('light');
+      setTelegramBackButton(true, () => {
+        setIsCartModalOpen(false);
+      });
+    } else if (selectedProductDetails) {
       telegramHaptic('light');
       setTelegramBackButton(true, () => {
         setSelectedProductDetails(null);
@@ -65,7 +86,7 @@ export default function UserProductCatalog({
     return () => {
       setTelegramBackButton(false);
     };
-  }, [selectedProductDetails]);
+  }, [placedOrderData, isCartModalOpen, selectedProductDetails]);
 
   // Monitor scroll position for Floating "Back to Top" button
   useEffect(() => {
@@ -256,7 +277,7 @@ export default function UserProductCatalog({
   const hasActiveFilters = selectedBrand !== 'all' || selectedCategory !== 'all' || searchTerm.trim() !== '';
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans">
+    <div className="min-h-screen bg-background text-foreground flex flex-col font-sans pb-16 sm:pb-8">
       {/* User Header Navigation */}
       <header className="sticky top-0 z-40 h-16 border-b border-border bg-card/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between no-print">
         <div className="flex items-center gap-3">
@@ -279,12 +300,36 @@ export default function UserProductCatalog({
         </div>
 
         {/* User Account & Actions */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Order Bag Header Pill */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              telegramHaptic('medium');
+              setIsCartModalOpen(true);
+            }}
+            className="relative h-9 px-3 gap-2 border-border text-foreground hover:border-[#000080]/60 hover:bg-[#000080]/5 cursor-pointer"
+            title="View Order Bag"
+          >
+            <div className="relative">
+              <ShoppingBag className="w-4 h-4 text-[#000080] dark:text-blue-400" />
+              {cart.totalItems > 0 && (
+                <span className="absolute -top-1.5 -right-2 bg-emerald-600 text-white font-mono text-[9px] font-bold px-1 min-w-3.5 h-3.5 flex items-center justify-center rounded-full animate-scale-in">
+                  {cart.totalItems}
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-bold font-mono">
+              {cart.totalItems > 0 ? `$${cart.subtotal.toFixed(2)}` : 'Bag'}
+            </span>
+          </Button>
+
           <Button
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            className="h-9 w-9 text-muted-foreground hover:text-foreground"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground cursor-pointer"
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-[#000080]" />}
@@ -320,7 +365,7 @@ export default function UserProductCatalog({
             variant="outline"
             size="sm"
             onClick={onLogout}
-            className="h-9 gap-1.5 text-xs font-semibold border-border text-muted-foreground hover:text-destructive hover:border-destructive/40"
+            className="h-9 gap-1.5 text-xs font-semibold border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 cursor-pointer"
             title="Sign Out"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -342,10 +387,10 @@ export default function UserProductCatalog({
               <span>Official Wholesale Catalog</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-              Browse Our Products & Selling Prices
+              Browse Products &amp; Order Instantly
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Explore authentic skincare and beauty supplies with current retail prices. Search by Khmer or English product names.
+              Explore authentic skincare and beauty supplies with current retail prices. Tap &quot;Add&quot; on items to build your routine and send orders directly via Telegram!
             </p>
 
             <div className="pt-3">
@@ -361,7 +406,7 @@ export default function UserProductCatalog({
                 {searchTerm && (
                   <button
                     onClick={() => handleSearchChange('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -419,7 +464,7 @@ export default function UserProductCatalog({
                 variant="ghost"
                 size="sm"
                 onClick={handleResetFilters}
-                className="h-8.5 text-xs text-muted-foreground hover:text-foreground px-2"
+                className="h-8.5 text-xs text-muted-foreground hover:text-foreground px-2 cursor-pointer"
               >
                 <X className="w-3 h-3 mr-1" />
                 Reset
@@ -487,14 +532,14 @@ export default function UserProductCatalog({
             </div>
             <h3 className="text-base font-bold text-foreground">No Products Found</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-              We couldn't find any products matching your current search or filter criteria. Try clearing filters or searching another keyword.
+              We couldn&apos;t find any products matching your current search or filter criteria. Try clearing filters or searching another keyword.
             </p>
             {hasActiveFilters && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleResetFilters}
-                className="mt-4 text-xs"
+                className="mt-4 text-xs cursor-pointer"
               >
                 Clear Filters
               </Button>
@@ -511,6 +556,10 @@ export default function UserProductCatalog({
                   brandName={product.brand_id ? brandMap[product.brand_id] : null}
                   categoryName={product.category_id ? categoryMap[product.category_id] : null}
                   onSelectProduct={setSelectedProductDetails}
+                  inCartQty={cart.getItemQuantity(product.id)}
+                  onAddToCart={(prod, price) => cart.addToCart(prod, price, 1)}
+                  onIncrement={(prod, price) => cart.addToCart(prod, price, 1)}
+                  onDecrement={(prod) => cart.decrementItem(prod.id, 1)}
                 />
               ))}
             </div>
@@ -541,19 +590,89 @@ export default function UserProductCatalog({
 
       {/* Product Quick-View Detail Modal */}
       <ProductDetailDialog
+        key={selectedProductDetails?.id || 'none'}
         product={selectedProductDetails}
         sellingPrice={selectedProductDetails ? getProductSellingPrice(selectedProductDetails) : 0}
         brandName={selectedProductDetails?.brand_id ? brandMap[selectedProductDetails.brand_id] : null}
         categoryName={selectedProductDetails?.category_id ? categoryMap[selectedProductDetails.category_id] : null}
         onClose={() => setSelectedProductDetails(null)}
+        inCartQty={selectedProductDetails ? cart.getItemQuantity(selectedProductDetails.id) : 0}
+        onAddToCart={(prod, price, qty) => cart.setCartQuantity(prod.id, qty, prod, price)}
       />
+
+      {/* Customer Order Bag Modal / Checkout Drawer */}
+      <CustomerOrderBagModal
+        isOpen={isCartModalOpen}
+        onClose={() => setIsCartModalOpen(false)}
+        cart={cart}
+        currentUser={currentUser}
+        onOrderSuccess={(orderSummary) => {
+          setPlacedOrderData(orderSummary);
+          if (onOrderSubmitted) onOrderSubmitted();
+        }}
+        showToast={showToast}
+      />
+
+      {/* Order Placed Success Confirmation Dialog */}
+      <OrderSuccessDialog
+        isOpen={!!placedOrderData}
+        onClose={() => setPlacedOrderData(null)}
+        orderData={placedOrderData}
+      />
+
+      {/* Floating Order Bag Bottom Bar (Visible whenever cart has items) */}
+      {cart.totalItems > 0 && !isCartModalOpen && !selectedProductDetails && (
+        <aside 
+          aria-label="Shopping Cart Summary"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 z-40 sm:max-w-md animate-fade-slide pointer-events-auto"
+        >
+          <div className="bg-[#000080] dark:bg-blue-600 text-white p-3 sm:px-5 sm:py-3.5 rounded-2xl shadow-2xl flex items-center justify-between gap-3 border border-white/10 backdrop-blur-md">
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+                  <ShoppingBag className="w-5 h-5 text-white" />
+                </div>
+                <Badge className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-white font-mono text-[10px] font-bold px-1.5 py-0 h-4 rounded-full border border-[#000080]">
+                  {cart.totalItems}
+                </Badge>
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-black text-sm sm:text-base font-mono">
+                    ${cart.subtotal.toFixed(2)}
+                  </span>
+                  <span className="text-[11px] text-white/80 font-medium">
+                    ({cart.uniqueItemsCount} {cart.uniqueItemsCount === 1 ? 'item' : 'items'})
+                  </span>
+                </div>
+                <span className="text-[10px] text-white/70 block">
+                  ≈ {Math.round(cart.subtotal * 4100 / 100 * 100).toLocaleString()} ៛
+                </span>
+              </div>
+            </div>
+
+            <Button
+              onClick={() => {
+                telegramHaptic('medium');
+                setIsCartModalOpen(true);
+              }}
+              className="h-9 px-4 bg-white text-[#000080] hover:bg-white/90 font-black text-xs rounded-xl shadow-sm gap-1.5 cursor-pointer shrink-0"
+            >
+              <span>View Bag</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </aside>
+      )}
 
       {/* Floating Back to Top Button */}
       {showScrollTop && (
         <button
           type="button"
           onClick={scrollToTop}
-          className="fixed bottom-6 right-6 z-50 p-3 rounded-full bg-[#000080] hover:bg-[#000080]/90 text-white shadow-xl hover:shadow-2xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#000080] dark:bg-blue-600 dark:hover:bg-blue-500 animate-fade-slide cursor-pointer"
+          className={`fixed z-40 p-3 rounded-full bg-[#000080] hover:bg-[#000080]/90 text-white shadow-xl hover:shadow-2xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#000080] dark:bg-blue-600 dark:hover:bg-blue-500 animate-fade-slide cursor-pointer ${
+            cart.totalItems > 0 ? 'bottom-22 sm:bottom-22 right-6' : 'bottom-6 right-6'
+          }`}
           title="Back to Top"
         >
           <ArrowUp className="w-5 h-5" />

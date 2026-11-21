@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Eye, ImageIcon } from 'lucide-react';
+import { Eye, ImageIcon, Plus, Minus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { telegramHaptic } from '../../../services/telegram';
 
 /**
  * CatalogProductCard — Customer showcase grid card showing photo with lazy loading,
- * brand pill, category, Khmer/English names, retail price, and quick-view action.
+ * brand pill, category, Khmer/English names, retail price, quick-view action,
+ * and direct 1-tap cart quantity controls.
  */
 export default function CatalogProductCard({
   product,
@@ -14,12 +16,46 @@ export default function CatalogProductCard({
   brandName,
   categoryName,
   onSelectProduct,
+  inCartQty = 0,
+  onAddToCart,
+  onIncrement,
+  onDecrement,
 }) {
   const [imageError, setImageError] = useState(false);
   const [imageLoaded, setImageLoaded] = useState(false);
 
+  const handleAdd = (e) => {
+    e.stopPropagation();
+    telegramHaptic('medium');
+    if (onAddToCart) {
+      onAddToCart(product, sellingPrice);
+    }
+  };
+
+  const handleIncrement = (e) => {
+    e.stopPropagation();
+    telegramHaptic('light');
+    if (onIncrement) {
+      onIncrement(product, sellingPrice);
+    }
+  };
+
+  const handleDecrement = (e) => {
+    e.stopPropagation();
+    telegramHaptic('light');
+    if (onDecrement) {
+      onDecrement(product);
+    }
+  };
+
   return (
-    <Card className="group overflow-hidden rounded-2xl border border-border bg-card hover:border-[#000080]/50 hover:shadow-lg hover:shadow-black/5 transition-all duration-200 flex flex-col justify-between">
+    <Card
+      className={`group overflow-hidden rounded-2xl border bg-card transition-all duration-200 flex flex-col justify-between ${
+        inCartQty > 0
+          ? 'border-[#000080]/80 shadow-md ring-1 ring-[#000080]/30 dark:border-blue-500/80'
+          : 'border-border hover:border-[#000080]/50 hover:shadow-lg hover:shadow-black/5'
+      }`}
+    >
       {/* Image Container with Zoom effect */}
       <div
         onClick={() => onSelectProduct(product)}
@@ -51,14 +87,24 @@ export default function CatalogProductCard({
           </div>
         )}
 
-        {brandName && (
-          <div className="absolute top-2.5 left-2.5 pointer-events-none">
-            <Badge className="bg-[#000080]/90 text-white hover:bg-[#000080] border-none text-[10px] font-bold px-2 py-0.5 shadow-sm">
+        {/* Top Badges */}
+        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
+          {brandName ? (
+            <Badge className="bg-[#000080]/90 text-white border-none text-[10px] font-bold px-2 py-0.5 shadow-sm">
               {brandName}
             </Badge>
-          </div>
-        )}
+          ) : (
+            <span />
+          )}
 
+          {inCartQty > 0 && (
+            <Badge className="bg-emerald-600 text-white font-mono text-[10px] font-bold px-2 py-0.5 shadow-sm animate-fade-slide">
+              {inCartQty} in bag
+            </Badge>
+          )}
+        </div>
+
+        {/* Quick Preview Eye Button */}
         <button
           type="button"
           onClick={(e) => {
@@ -66,7 +112,7 @@ export default function CatalogProductCard({
             onSelectProduct(product);
           }}
           className="absolute bottom-2.5 right-2.5 p-2 rounded-xl bg-card/90 text-foreground border border-border shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-card focus:opacity-100"
-          title="Quick Preview"
+          title="Quick Preview Details"
         >
           <Eye className="w-4 h-4 text-[#000080] dark:text-blue-400" />
         </button>
@@ -93,25 +139,62 @@ export default function CatalogProductCard({
           </p>
         </div>
 
-        <div className="pt-2 border-t border-border/60 flex items-end justify-between gap-2">
+        {/* Price & Cart Actions */}
+        <div className="pt-2 border-t border-border/60 flex items-center justify-between gap-2">
           <div>
-            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">
-              Selling Price
+            <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider block">
+              Price
             </span>
-            <div className="text-lg sm:text-xl font-black font-mono text-[#000080] dark:text-blue-400 leading-tight">
+            <div className="text-base sm:text-lg font-black font-mono text-[#000080] dark:text-blue-400 leading-tight">
               ${sellingPrice.toFixed(2)}
             </div>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onSelectProduct(product)}
-            className="h-8 px-2.5 text-xs font-semibold border-border hover:bg-muted text-foreground gap-1"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            Details
-          </Button>
+          {/* Cart Stepper or Add Button */}
+          {inCartQty > 0 ? (
+            <div className="flex items-center rounded-xl border border-[#000080]/30 bg-[#000080]/5 dark:bg-blue-500/10 dark:border-blue-500/30 p-1">
+              <button
+                type="button"
+                onClick={handleDecrement}
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-foreground hover:bg-card active:scale-90 transition-all cursor-pointer"
+                title="Decrease quantity"
+              >
+                <Minus className="w-3.5 h-3.5 text-foreground" />
+              </button>
+              <span className="w-7 text-center font-mono font-bold text-xs text-[#000080] dark:text-blue-400">
+                {inCartQty}
+              </span>
+              <button
+                type="button"
+                onClick={handleIncrement}
+                className="w-7 h-7 rounded-lg flex items-center justify-center bg-[#000080] text-white hover:bg-[#000080]/90 active:scale-90 transition-all cursor-pointer dark:bg-blue-600"
+                title="Increase quantity"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onSelectProduct(product)}
+                className="h-8 px-2 text-xs font-semibold border-border hover:bg-muted text-muted-foreground hover:text-foreground"
+                title="View product details"
+              >
+                <Eye className="w-3.5 h-3.5" />
+              </Button>
+
+              <Button
+                size="sm"
+                onClick={handleAdd}
+                className="h-8 px-3 text-xs font-bold bg-[#000080] hover:bg-[#000080]/90 text-white rounded-xl gap-1 shadow-xs cursor-pointer dark:bg-blue-600 dark:hover:bg-blue-500"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </Card>

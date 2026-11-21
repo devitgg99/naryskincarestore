@@ -305,6 +305,8 @@ export default function App() {
               onLogout={handleLogout}
               theme={theme}
               toggleTheme={toggleTheme}
+              showToast={showToast}
+              onOrderSubmitted={triggerReload}
             />
           </div>
         );
@@ -344,6 +346,8 @@ export default function App() {
           onLogout={handleLogout}
           theme={theme}
           toggleTheme={toggleTheme}
+          showToast={showToast}
+          onOrderSubmitted={triggerReload}
         />
         <ToastContainer toasts={toasts} />
       </div>
