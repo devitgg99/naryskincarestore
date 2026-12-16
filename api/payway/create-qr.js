@@ -70,45 +70,73 @@ export default async function handler(req, res) {
     await dbRequest('order_items', { method: 'POST', body: lineItems.map((item) => ({ ...item, order_id: orderId })), prefer: 'return=minimal' });
 
     const reqTime = utcRequestTime();
-    const paymentOption = 'abapay_khqr';
+    const paymentOption = 'abapay_khqr_deeplink';
     const currency = 'USD';
     const purchaseType = 'purchase';
     const lifetime = '15';
-    const qrImageTemplate = process.env.PAYWAY_QR_TEMPLATE || 'template1';
-    const encodedItems = '';
+    const purchaseAmount = Number(lineItems.reduce((sum, item) => sum + item.subtotal, 0).toFixed(2));
+    const amountText = purchaseAmount.toFixed(2);
+    const items = '';
+    const shipping = deliveryFee.toFixed(2);
+    const firstName = name.slice(0, 100);
+    const lastName = '';
+    const email = '';
     const callbackUrl = Buffer.from(`${appBaseUrl(req)}/api/payway/callback`).toString('base64');
+    const cancelUrl = '';
+    const continueSuccessUrl = '';
+    const returnDeeplink = '';
+    const customFields = '';
     const returnParams = JSON.stringify({ order_id: orderId });
-    // Optional PayWay fields are signed as empty strings in the documented field order.
-    const firstName = name.slice(0, 20);
-    const signedSource = [reqTime, merchantId, tranId, amount.toFixed(2), encodedItems, firstName, '', '', phone, purchaseType, paymentOption, callbackUrl, '', currency, '', returnParams, '', lifetime, qrImageTemplate, '', '', ''].join('');
+    const payout = '';
+    const additionalParams = '';
+    const googlePayToken = '';
+    const skipSuccessPage = '0';
+    const creditNarration = '';
+    const debitNarration = '';
+    // The email's /payments/purchase endpoint uses its own HMAC order and multipart form body.
+    const signedSource = [
+      reqTime, merchantId, tranId, amountText, items, shipping, firstName, lastName,
+      email, phone, purchaseType, paymentOption, callbackUrl, cancelUrl,
+      continueSuccessUrl, returnDeeplink, currency, customFields, returnParams,
+      payout, lifetime, additionalParams, googlePayToken, skipSuccessPage,
+      creditNarration, debitNarration,
+    ].join('');
     const hash = signPayWay(signedSource, apiKey);
-    const qrPayload = {
+    const qrPayload = new FormData();
+    const signedFields = {
       req_time: reqTime,
       merchant_id: merchantId,
       tran_id: tranId,
-      first_name: firstName,
-      last_name: '',
-      email: '',
+      amount: amountText,
+      firstname: firstName,
+      lastname: lastName,
+      email,
       phone,
-      amount,
-      currency,
-      purchase_type: purchaseType,
+      type: purchaseType,
       payment_option: paymentOption,
-      items: encodedItems,
-      callback_url: callbackUrl,
-      return_deeplink: '',
-      custom_fields: '',
+      items,
+      shipping,
+      currency,
+      return_url: callbackUrl,
+      cancel_url: cancelUrl,
+      skip_success_page: skipSuccessPage,
+      continue_success_url: continueSuccessUrl,
+      return_deeplink: returnDeeplink,
+      custom_fields: customFields,
       return_params: returnParams,
-      payout: '',
+      view_type: 'hosted_view',
+      payment_gate: '0',
+      payout,
+      additional_params: additionalParams,
       lifetime,
-      qr_image_template: qrImageTemplate,
-      credit_narration: '',
-      debit_narration: '',
-      extra_response_fields: [],
+      credit_narration: creditNarration,
+      debit_narration: debitNarration,
+      google_pay_token: googlePayToken,
       hash,
     };
-    const paywayResponse = await fetch(`${baseUrl}/api/payment-gateway/v1/payments/generate-qr`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(qrPayload),
+    Object.entries(signedFields).forEach(([key, value]) => qrPayload.append(key, value));
+    const paywayResponse = await fetch(`${baseUrl}/api/payment-gateway/v1/payments/purchase`, {
+      method: 'POST', body: qrPayload,
     });
     const result = await paywayResponse.json().catch(() => ({}));
     if (!paywayResponse.ok || !['0', '00'].includes(String(result?.status?.code ?? ''))) {
@@ -124,6 +152,7 @@ export default async function handler(req, res) {
       qrImage: result.qrImage || result.qr_image || null,
       qrString: result.qrString || result.qr_string || null,
       deeplink: result.abapay_deeplink || null,
+      checkoutUrl: result.checkout_qr_url || null,
       expiresIn: Number(lifetime) * 60,
       sandbox: /sandbox/i.test(baseUrl),
     });
