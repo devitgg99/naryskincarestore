@@ -82,6 +82,17 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 ```
 
+### Telegram shop checkout (Vercel server environment)
+Configure these as server-side Vercel Environment Variables. Do not prefix payment or Supabase server secrets with `VITE_`.
+```env
+PAYWAY_MERCHANT_ID=your-payway-merchant-id
+PAYWAY_API_KEY=your-payway-api-key
+PAYWAY_ENV=sandbox
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+```
+Use `PAYWAY_ENV=production` only after ABA issues production credentials. Redeploy after changing environment variables.
+
 ---
 
 ## 🔧 Module Features
