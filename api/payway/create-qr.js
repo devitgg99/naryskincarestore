@@ -76,7 +76,7 @@ export default async function handler(req, res) {
     const lifetime = '15';
     const purchaseAmount = Number(lineItems.reduce((sum, item) => sum + item.subtotal, 0).toFixed(2));
     const amountText = purchaseAmount.toFixed(2);
-    const items = '';
+    const paywayItems = '';
     const shipping = deliveryFee.toFixed(2);
     const firstName = name.slice(0, 100);
     const lastName = '';
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     const debitNarration = '';
     // The email's /payments/purchase endpoint uses its own HMAC order and multipart form body.
     const signedSource = [
-      reqTime, merchantId, tranId, amountText, items, shipping, firstName, lastName,
+      reqTime, merchantId, tranId, amountText, paywayItems, shipping, firstName, lastName,
       email, phone, purchaseType, paymentOption, callbackUrl, cancelUrl,
       continueSuccessUrl, returnDeeplink, currency, customFields, returnParams,
       payout, lifetime, additionalParams, googlePayToken, skipSuccessPage,
@@ -114,7 +114,7 @@ export default async function handler(req, res) {
       phone,
       type: purchaseType,
       payment_option: paymentOption,
-      items,
+      items: paywayItems,
       shipping,
       currency,
       return_url: callbackUrl,
