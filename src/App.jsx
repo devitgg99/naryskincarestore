@@ -19,6 +19,7 @@ import { auth } from './services/auth';
 import { initTelegramMiniApp, isTelegramMiniApp, getTelegramUser } from './services/telegram';
 import { usePortalData } from './hooks/usePortalData';
 import { Button } from '@/components/ui/button';
+import TelegramShop from './modules/TelegramShop';
 
 const VALID_TABS = ['dashboard', 'pricing', 'customers', 'invoice', 'sales', 'stock', 'brands', 'categories', 'catalog'];
 
@@ -34,7 +35,7 @@ const getInitialTab = () => {
   return 'dashboard';
 };
 
-export default function App() {
+function AdminApp() {
   const [currentUser, setCurrentUser] = useState(() => auth.getCurrentUser());
   const [activeTab, setActiveTab] = useState(getInitialTab);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -415,4 +416,12 @@ export default function App() {
       )}
     </div>
   );
+}
+
+// The customer storefront has its own URL and React tree, keeping its state and
+// layout separate from the staff portal.
+export default function App() {
+  return window.location.pathname.replace(/\/$/, '') === '/shop'
+    ? <TelegramShop />
+    : <AdminApp />;
 }
