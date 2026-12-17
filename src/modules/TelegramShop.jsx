@@ -1,11 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Home, Minus, Music2, Pause, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Home, Minus, Music2, Pause, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Trash2, UserRound, X } from 'lucide-react';
 import { getTelegram, initTelegramMiniApp, registerTelegramMiniAppVisit, telegramHaptic } from '../services/telegram';
 import './telegram-shop.css';
 
 const PAGE_SIZE = 12;
 const CART_KEY = 'nary_telegram_shop_cart';
+const PROFILE_PHOTO_KEY = 'nary_shop_customer_photo';
 const safeCart = () => { try { return JSON.parse(localStorage.getItem(CART_KEY) || '{}'); } catch { return {}; } };
+
+const compressProfilePhoto = (file) => new Promise((resolve, reject) => {
+  if (!file?.type?.startsWith('image/')) return reject(new Error('Choose an image file.'));
+  if (file.size > 12 * 1024 * 1024) return reject(new Error('Choose an image smaller than 12 MB.'));
+  const image = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  image.onload = () => {
+    const maxSize = 480;
+    const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(objectUrl);
+    try { resolve(canvas.toDataURL('image/jpeg', 0.82)); } catch { reject(new Error('Could not save this image. Try a smaller photo.')); }
+  };
+  image.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('Could not read this image.')); };
+  image.src = objectUrl;
+});
+
+const findMapUrl = (value) => {
+  const match = String(value || '').match(/https?:\/\/[^\s]+/i);
+  if (!match) return '';
+  try {
+    const url = new URL(match[0]);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch {
+    return '';
+  }
+};
 
 export default function TelegramShop() {
   const [catalog, setCatalog] = useState({ products: [], prices: [], brands: [], categories: [] });
@@ -23,6 +54,9 @@ export default function TelegramShop() {
   const [checkoutName, setCheckoutName] = useState(() => localStorage.getItem('nary_shop_customer_name') || '');
   const [checkoutPhone, setCheckoutPhone] = useState(() => localStorage.getItem('nary_shop_customer_phone') || '');
   const [checkoutAddress, setCheckoutAddress] = useState(() => localStorage.getItem('nary_shop_customer_address') || '');
+  const [profilePhoto, setProfilePhoto] = useState(() => localStorage.getItem(PROFILE_PHOTO_KEY) || '');
+  const [profileError, setProfileError] = useState('');
+  const [showPaymentCode, setShowPaymentCode] = useState(false);
   const [deliveryType, setDeliveryType] = useState('delivery');
   const [paymentSession, setPaymentSession] = useState(null);
   const [paymentState, setPaymentState] = useState('idle');
@@ -32,6 +66,7 @@ export default function TelegramShop() {
   const [musicUnavailable, setMusicUnavailable] = useState(false);
   const sentinel = useRef(null);
   const musicRef = useRef(null);
+  const profilePhotoInput = useRef(null);
 
   useEffect(() => {
     initTelegramMiniApp();
@@ -87,6 +122,28 @@ export default function TelegramShop() {
     setCart((current) => { const next = { ...current }; const amount = (next[String(product.id)] || 0) + delta; if (amount <= 0) delete next[String(product.id)]; else next[String(product.id)] = amount; return next; });
   };
 
+  const saveProfileDetails = () => {
+    localStorage.setItem('nary_shop_customer_name', checkoutName.trim());
+    localStorage.setItem('nary_shop_customer_phone', checkoutPhone.trim());
+    localStorage.setItem('nary_shop_customer_address', checkoutAddress.trim());
+    telegramHaptic('light');
+  };
+
+  const handleProfilePhotoChange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setProfileError('');
+    try {
+      const photo = await compressProfilePhoto(file);
+      localStorage.setItem(PROFILE_PHOTO_KEY, photo);
+      setProfilePhoto(photo);
+    } catch (error) {
+      setProfileError(error.message || 'Could not save this photo.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
   const toggleMusic = async () => {
     const audio = musicRef.current;
     if (!audio || musicUnavailable) return;
@@ -111,9 +168,7 @@ export default function TelegramShop() {
     }
     setPaymentLoading(true);
     setPaymentError('');
-    localStorage.setItem('nary_shop_customer_name', checkoutName.trim());
-    localStorage.setItem('nary_shop_customer_phone', checkoutPhone.trim());
-    localStorage.setItem('nary_shop_customer_address', checkoutAddress.trim());
+    saveProfileDetails();
     try {
       const response = await fetch('/api/payway/create-qr', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -123,6 +178,7 @@ export default function TelegramShop() {
       if (!response.ok) throw new Error(result.error || 'Could not start PayWay checkout.');
       setPaymentSession(result);
       setPaymentState('pending');
+      setShowPaymentCode(true);
     } catch (error) {
       setPaymentError(error.message || 'Could not start checkout. Please try again.');
     } finally {
@@ -179,19 +235,37 @@ export default function TelegramShop() {
 
     {activePage === 'cart' && <section className="shop-page shop-cart-page">
       <div className="shop-page-heading"><span className="shop-eyebrow">YOUR SELECTION</span><h1>{paymentState === 'paid' ? 'Payment confirmed' : paymentSession ? 'Scan to pay' : 'Shopping bag'} <small>({count})</small></h1></div>
-      {paymentState === 'paid' ? <div className="shop-payment-success"><span><Check size={28}/></span><h3>Payment received</h3><p>Your order <strong>{paymentSession?.tranId}</strong> is confirmed. Thank you for shopping with Nary Beauty.</p><button onClick={() => {setPaymentSession(null);setPaymentState('idle');setActivePage('home');}}>Continue shopping</button></div> : paymentSession ? <div className="shop-payment-view"><span className="shop-eyebrow">ORDER {paymentSession.tranId}</span><h3>Scan with any KHQR banking app</h3>{paymentSession.sandbox && <span className="shop-sandbox-note">Sandbox test · no real payment</span>}<div className="shop-payment-qr">{paymentSession.qrImage ? <img src={paymentSession.qrImage} alt="ABA KHQR payment code"/> : paymentSession.qrString ? <img src={`https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(paymentSession.qrString)}`} alt="ABA KHQR payment code"/> : <div className="shop-qr-missing">QR image unavailable. Please try again.</div>}</div><strong>${Number(paymentSession.amount).toFixed(2)} USD</strong><p><span className="shop-pending-dot"/>Waiting for payment confirmation…</p>{paymentSession.deeplink && <a className="shop-open-aba" href={paymentSession.deeplink}>Open ABA Mobile</a>}{paymentSession.checkoutUrl && <a className="shop-open-aba" href={paymentSession.checkoutUrl} target="_blank" rel="noreferrer">Open secure PayWay checkout</a>}<small>Keep this screen open. We’ll confirm your payment automatically.</small></div> : <>
-        <div className="shop-page-cart-items">{count === 0 ? <div className="shop-bag-empty"><ShoppingBag/><p>Your bag is waiting for something lovely.</p><button onClick={() => setActivePage('home')}>Browse products</button></div> : cartItems.map(({ id, quantity, product }) => <div className="shop-bag-item" key={id}><div className="shop-bag-thumb">{(product.image_url || product.image) ? <img src={product.image_url || product.image} alt=""/> : <span>{(product.name_en || 'N').slice(0,1)}</span>}</div><div className="shop-bag-item-info"><strong>{product.name_en || product.name_kh}</strong><span>${priceOf(product).toFixed(2)}</span><div className="shop-qty"><button onClick={() => changeQty(product,-1)} aria-label="Remove one"><Minus size={14}/></button><b>{quantity}</b><button onClick={() => changeQty(product,1)} aria-label="Add one"><Plus size={14}/></button></div></div><strong className="shop-line-total">${(priceOf(product)*quantity).toFixed(2)}</strong></div>)}</div>
+      {paymentState === 'paid' ? <div className="shop-payment-success"><span><Check size={28}/></span><h3>Payment received</h3><p>Your order <strong>{paymentSession?.tranId}</strong> is confirmed. Thank you for shopping with Nary Beauty.</p><button onClick={() => {setPaymentSession(null);setPaymentState('idle');setShowPaymentCode(false);setActivePage('home');}}>Continue shopping</button></div> : paymentSession && showPaymentCode ? <div className="shop-payment-view"><button className="shop-payment-back" onClick={() => setShowPaymentCode(false)}><ArrowLeft size={16}/>Back to cart</button><span className="shop-eyebrow">ORDER {paymentSession.tranId}</span><h3>Scan with any KHQR banking app</h3>{paymentSession.sandbox && <span className="shop-sandbox-note">Sandbox test · no real payment</span>}<div className="shop-payment-qr">{paymentSession.qrImage ? <img src={paymentSession.qrImage} alt="ABA KHQR payment code"/> : paymentSession.qrString ? <img src={`https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(paymentSession.qrString)}`} alt="ABA KHQR payment code"/> : <div className="shop-qr-missing">QR image unavailable. Please try again.</div>}</div><strong>${Number(paymentSession.amount).toFixed(2)} USD</strong><p><span className="shop-pending-dot"/>Waiting for payment confirmation…</p>{paymentSession.deeplink && <a className="shop-open-aba" href={paymentSession.deeplink}>Open ABA Mobile</a>}{paymentSession.checkoutUrl && <a className="shop-open-aba" href={paymentSession.checkoutUrl} target="_blank" rel="noreferrer">Open secure PayWay checkout</a>}<small>Keep this screen open. We’ll confirm your payment automatically.</small></div> : <>
+        {paymentSession && <div className="shop-pending-payment"><span className="shop-pending-dot"/>Payment is still active. We’ll keep checking its status.<button onClick={() => setShowPaymentCode(true)}>Return to payment QR</button></div>}
+        <div className="shop-page-cart-items">{count === 0 ? <div className="shop-bag-empty"><ShoppingBag/><p>Your bag is waiting for something lovely.</p><button onClick={() => setActivePage('home')}>Browse products</button></div> : cartItems.map(({ id, quantity, product }) => <div className="shop-bag-item" key={id}><div className="shop-bag-thumb">{(product.image_url || product.image) ? <img src={product.image_url || product.image} alt=""/> : <span>{(product.name_en || 'N').slice(0,1)}</span>}</div><div className="shop-bag-item-info"><strong>{product.name_en || product.name_kh}</strong><span>${priceOf(product).toFixed(2)}</span><div className="shop-qty"><button disabled={Boolean(paymentSession)} onClick={() => changeQty(product,-1)} aria-label="Remove one"><Minus size={14}/></button><b>{quantity}</b><button disabled={Boolean(paymentSession)} onClick={() => changeQty(product,1)} aria-label="Add one"><Plus size={14}/></button></div></div><strong className="shop-line-total">${(priceOf(product)*quantity).toFixed(2)}</strong><button disabled={Boolean(paymentSession)} className="shop-remove-item" onClick={() => changeQty(product,-quantity)} aria-label={`Remove ${product.name_en || product.name_kh} from cart`} title="Remove from cart"><Trash2 size={16}/></button></div>)}</div>
         {count > 0 && <>
-          <div className="shop-checkout-form"><div className="shop-checkout-form-heading">Where should we send your order?</div><label>Name<input value={checkoutName} onChange={(e) => setCheckoutName(e.target.value)} autoComplete="name" placeholder="Your name"/></label><label>Phone<input value={checkoutPhone} onChange={(e) => setCheckoutPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="Your phone number"/></label><div className="shop-delivery-options"><button className={deliveryType === 'delivery' ? 'active' : ''} onClick={() => setDeliveryType('delivery')}>Delivery <small>+$1.50</small></button><button className={deliveryType === 'pickup' ? 'active' : ''} onClick={() => setDeliveryType('pickup')}>Store pickup <small>Free</small></button></div>{deliveryType === 'delivery' && <label>Delivery address<input value={checkoutAddress} onChange={(e) => setCheckoutAddress(e.target.value)} autoComplete="street-address" placeholder="House, street, area"/></label>}</div>
-          <div className="shop-bag-bottom"><div className="shop-total-line"><span>Subtotal</span><strong>${total.toFixed(2)}</strong></div><div className="shop-total-line shop-delivery-line"><span>{deliveryType === 'delivery' ? 'Delivery' : 'Pickup'}</span><strong>{deliveryType === 'delivery' ? `$${deliveryFee.toFixed(2)}` : 'Free'}</strong></div><div className="shop-total-line shop-total-final"><span>Total</span><strong>${paymentTotal.toFixed(2)}</strong></div>{paymentError && <p className="shop-payment-error">{paymentError}</p>}<button disabled={!count || paymentLoading} className="shop-checkout shop-checkout-ready" onClick={startCheckout}>{paymentLoading ? 'Preparing secure payment…' : 'Pay securely with KHQR'} <span>ABA</span></button></div>
+          <div className="shop-checkout-form"><div className="shop-checkout-form-heading">Where should we send your order?</div><label>Name<input value={checkoutName} disabled={Boolean(paymentSession)} onChange={(e) => setCheckoutName(e.target.value)} autoComplete="name" placeholder="Your name"/></label><label>Phone<input value={checkoutPhone} disabled={Boolean(paymentSession)} onChange={(e) => setCheckoutPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="Your phone number"/></label><div className="shop-delivery-options"><button disabled={Boolean(paymentSession)} className={deliveryType === 'delivery' ? 'active' : ''} onClick={() => setDeliveryType('delivery')}>Delivery <small>+$1.50</small></button><button disabled={Boolean(paymentSession)} className={deliveryType === 'pickup' ? 'active' : ''} onClick={() => setDeliveryType('pickup')}>Store pickup <small>Free</small></button></div>{deliveryType === 'delivery' && <label>Delivery address<textarea value={checkoutAddress} disabled={Boolean(paymentSession)} onChange={(e) => setCheckoutAddress(e.target.value)} rows={3} autoComplete="street-address" placeholder="Enter an address or paste a Google Maps link"/>{findMapUrl(checkoutAddress) && <a className="shop-map-link" href={findMapUrl(checkoutAddress)} target="_blank" rel="noreferrer">Open delivery map</a>}</label>}</div>
+          <div className="shop-bag-bottom"><div className="shop-total-line"><span>Subtotal</span><strong>${total.toFixed(2)}</strong></div><div className="shop-total-line shop-delivery-line"><span>{deliveryType === 'delivery' ? 'Delivery' : 'Pickup'}</span><strong>{deliveryType === 'delivery' ? `$${deliveryFee.toFixed(2)}` : 'Free'}</strong></div><div className="shop-total-line shop-total-final"><span>Total</span><strong>${paymentTotal.toFixed(2)}</strong></div>{paymentError && <p className="shop-payment-error">{paymentError}</p>}{!paymentSession && <button disabled={!count || paymentLoading} className="shop-checkout shop-checkout-ready" onClick={startCheckout}>{paymentLoading ? 'Preparing secure payment…' : 'Pay securely with KHQR'} <span>ABA</span></button>}</div>
         </>}
       </>}
     </section>}
 
     {activePage === 'profile' && <section className="shop-page shop-profile-page">
       <div className="shop-page-heading"><span className="shop-eyebrow">YOUR DETAILS</span><h1>Profile</h1></div>
-      <div className="shop-profile-card"><div className="shop-profile-intro"><span className="shop-profile-avatar"><UserRound size={22}/></span><div><strong>{getTelegram()?.initDataUnsafe?.user?.first_name || 'Shop customer'}</strong><small>{getTelegram()?.initDataUnsafe?.user?.username ? `@${getTelegram().initDataUnsafe.user.username}` : 'Telegram Mini App'}</small></div></div><div className="shop-checkout-form"><label>Name<input value={checkoutName} onChange={(e) => setCheckoutName(e.target.value)} autoComplete="name" placeholder="Your name"/></label><label>Phone<input value={checkoutPhone} onChange={(e) => setCheckoutPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="Your phone number"/></label><label>Delivery address<input value={checkoutAddress} onChange={(e) => setCheckoutAddress(e.target.value)} autoComplete="street-address" placeholder="House, street, area"/></label><button className="shop-detail-add" onClick={() => {localStorage.setItem('nary_shop_customer_name', checkoutName.trim());localStorage.setItem('nary_shop_customer_phone', checkoutPhone.trim());localStorage.setItem('nary_shop_customer_address', checkoutAddress.trim());telegramHaptic('light');}}>Save profile</button></div></div>
-      <p className="shop-profile-note">Your contact and delivery details stay on this device and are used to speed up checkout.</p>
+      <div className="shop-profile-card">
+        <div className="shop-profile-intro">
+          <button type="button" className="shop-profile-photo-button" onClick={() => profilePhotoInput.current?.click()} aria-label="Upload profile photo">
+            {profilePhoto || getTelegram()?.initDataUnsafe?.user?.photo_url ? <img src={profilePhoto || getTelegram()?.initDataUnsafe?.user?.photo_url} alt="Profile" className="shop-profile-avatar-image"/> : <span className="shop-profile-avatar"><UserRound size={22}/></span>}
+            <small>Upload photo</small>
+          </button>
+          <input ref={profilePhotoInput} className="shop-visually-hidden" type="file" accept="image/*" onChange={handleProfilePhotoChange}/>
+          <div><strong>{getTelegram()?.initDataUnsafe?.user?.first_name || 'Shop customer'}</strong><small>{getTelegram()?.initDataUnsafe?.user?.username ? `@${getTelegram().initDataUnsafe.user.username}` : 'Telegram Mini App'}</small></div>
+          {profilePhoto && <button type="button" className="shop-remove-photo" onClick={() => {localStorage.removeItem(PROFILE_PHOTO_KEY);setProfilePhoto('');}}>Remove</button>}
+        </div>
+        <div className="shop-checkout-form">
+          <label>Name<input value={checkoutName} onChange={(e) => setCheckoutName(e.target.value)} autoComplete="name" placeholder="Your name"/></label>
+          <label>Phone<input value={checkoutPhone} onChange={(e) => setCheckoutPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="Your phone number"/></label>
+          <label>Delivery address or Google Maps link<textarea value={checkoutAddress} onChange={(e) => setCheckoutAddress(e.target.value)} autoComplete="street-address" rows={3} placeholder="House, street, area, or paste a Google Maps link"/>{findMapUrl(checkoutAddress) && <a className="shop-map-link" href={findMapUrl(checkoutAddress)} target="_blank" rel="noreferrer">Open delivery map</a>}</label>
+          {profileError && <p className="shop-profile-error" role="alert">{profileError}</p>}
+          <button className="shop-detail-add" onClick={saveProfileDetails}>Save profile</button>
+        </div>
+      </div>
+      <p className="shop-profile-note">Your photo and contact details are saved on this device and used to speed up checkout.</p>
     </section>}
 
     <nav className="shop-bottom-nav" aria-label="Shop navigation">

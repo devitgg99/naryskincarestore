@@ -46,6 +46,22 @@
 .shop-profile-intro small{margin-top:3px;font-size:10px;color:#9c8981}
 .shop-profile-card .shop-checkout-form{padding-bottom:0}
 .shop-profile-note{margin:12px 3px;color:#a08e86;font-size:10px;line-height:1.5}
+.shop-checkout-form textarea{width:100%;min-height:76px;resize:vertical;border:1px solid #eee4df;border-radius:10px;padding:10px 11px;background:#fffdfa;color:#382e2a;font:12px/1.5 Inter,sans-serif;outline:none}
+.shop-checkout-form textarea:focus{border-color:#c28c7d;box-shadow:0 0 0 3px #c28c7d20}
+.shop-checkout-form input:disabled,.shop-checkout-form textarea:disabled{opacity:.65;background:#f7f3f1}
+.shop-map-link{width:max-content;color:#9b6257;font-size:10px;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.shop-profile-photo-button{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:transparent;padding:0;color:#9b6257;font-size:8px;font-weight:700}
+.shop-profile-avatar-image,.shop-profile-photo-button .shop-profile-avatar{width:54px;height:54px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#f8eae4;color:#a5685d}
+.shop-profile-photo-button small{font-size:8px}
+.shop-visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.shop-remove-photo{border:0;background:transparent;color:#a27469;font-size:9px;font-weight:700}
+.shop-profile-error{margin:0;color:#b54439;font-size:10px}
+.shop-remove-item{width:34px;height:34px;flex:none;border:1px solid #f0e3de;border-radius:10px;background:#fff8f5;color:#a65e54;display:grid;place-items:center}
+.shop-remove-item:disabled,.shop-qty button:disabled,.shop-delivery-options button:disabled{opacity:.45;cursor:not-allowed}
+.shop-payment-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin:-4px 0 18px;border:0;background:transparent;color:#8d6258;font-size:11px;font-weight:700;padding:7px 0}
+.shop-pending-payment{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:0 0 14px;padding:12px;border:1px solid #efdfd8;border-radius:12px;background:#fff8f5;color:#77635c;font-size:10px}
+.shop-pending-payment .shop-pending-dot{flex:none}
+.shop-pending-payment button{margin-left:auto;border:0;background:transparent;color:#9b6257;font-size:10px;font-weight:700;text-decoration:underline}
 .shop-filter-overlay{align-items:flex-end}
 .shop-filter-sheet{width:100%;max-width:560px;max-height:min(84dvh,700px);overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:20px 18px calc(16px + env(safe-area-inset-bottom));animation:shoprise .22s ease-out}
 .shop-filter-sheet>header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
