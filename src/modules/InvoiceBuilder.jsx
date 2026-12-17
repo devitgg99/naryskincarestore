@@ -1354,7 +1354,7 @@ export default function InvoiceBuilder({
             />
 
             {/* Line Items Grid */}
-            <Card className="overflow-hidden bg-card/60 backdrop-blur-md border-border shadow-xs min-w-0">
+            <Card className="overflow-visible bg-card/60 backdrop-blur-md border-border shadow-xs min-w-0">
               <div className="flex flex-col gap-4 border-b border-border/70 p-4 sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                   <div>

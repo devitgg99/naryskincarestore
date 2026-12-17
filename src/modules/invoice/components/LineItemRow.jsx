@@ -61,7 +61,7 @@ export default function LineItemRow({
   const selectedStockTime = selectedSp ? formatStockInTime(selectedSp.updated_at) : null;
 
   return (
-    <div className="p-3.5 sm:p-4 rounded-xl border border-border bg-card/40 space-y-3 transition-colors hover:border-primary/30">
+    <div className={`relative rounded-xl border border-border bg-card/40 p-3.5 sm:p-4 space-y-3 transition-colors hover:border-primary/30 ${item.isDropdownOpen ? 'z-50' : 'z-0'}`}>
 
       {/* ── Mobile Header Bar ── */}
       <div className="flex items-center justify-between gap-2 sm:hidden pb-1 border-b border-border/40">
@@ -303,7 +303,7 @@ export default function LineItemRow({
               {item.isDropdownOpen && (
                 <div
                   onMouseDown={(e) => e.preventDefault()}
-                  className="absolute left-0 right-0 sm:left-0 sm:right-auto w-full sm:w-[500px] md:w-[560px] max-w-[95vw] mt-1 max-h-72 overflow-y-auto z-50 rounded-xl bg-popover/98 backdrop-blur-md border border-border shadow-2xl divide-y divide-border/60 scrollbar-thin animate-in fade-in-50 zoom-in-95 duration-100 touch-pan-y overscroll-contain"
+                  className="absolute left-0 right-0 top-12 w-full max-w-[calc(100vw-2rem)] max-h-[55vh] sm:max-h-[28rem] overflow-y-auto z-50 rounded-xl bg-popover border-2 border-primary/30 shadow-2xl divide-y divide-border/70 scrollbar-thin animate-in fade-in-50 zoom-in-95 duration-100 touch-pan-y overscroll-contain"
                 >
                   {getFilteredProducts(item.searchQuery || '').map((p) => {
                     const pSps = productSupplierPrices[p.id] || [];
@@ -314,12 +314,14 @@ export default function LineItemRow({
                     const totalStock = pSps.reduce((sum, sp) => sum + (sp.stock_qty || 0), 0);
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={p.id}
-                        className="p-3 hover:bg-muted/40 transition-colors flex items-center justify-between gap-3 min-h-[56px]"
+                        onClick={(e) => { e.preventDefault(); onSelectProduct(idx, p); }}
+                        className="w-full p-3.5 hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary transition-colors flex items-center justify-between gap-3 min-h-[76px] text-left"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 bg-muted border border-border/60 flex items-center justify-center">
+                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-muted border border-border/60 flex items-center justify-center">
                             {p.image_url ? (
                               <img src={p.image_url} alt={p.name_en || p.name_kh} className="w-full h-full object-cover" />
                             ) : (
@@ -327,9 +329,9 @@ export default function LineItemRow({
                             )}
                           </div>
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="font-semibold text-foreground text-xs sm:text-sm leading-snug break-words">{p.name_kh}</div>
+                            <div className="font-semibold text-foreground text-sm leading-snug break-words">{p.name_kh}</div>
                             {p.name_en && (
-                              <div className="text-[11px] text-muted-foreground leading-tight break-words">{p.name_en}</div>
+                              <div className="text-xs text-muted-foreground leading-tight break-words">{p.name_en}</div>
                             )}
                             <div className="flex items-center gap-2 text-[10px] text-muted-foreground flex-wrap">
                               {p.barcode && <span className="font-mono">#{p.barcode}</span>}
@@ -346,18 +348,11 @@ export default function LineItemRow({
                             </span>
                           </div>
 
-                          <Button
-                            type="button"
-                            size="sm"
-                            onMouseDown={(e) => { e.preventDefault(); onSelectProduct(idx, p); }}
-                            onTouchEnd={(e) => { e.preventDefault(); onSelectProduct(idx, p); }}
-                            onClick={(e) => { e.preventDefault(); onSelectProduct(idx, p); }}
-                            className="h-8 px-3 text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 shrink-0 rounded-lg shadow-sm active:scale-95 transition-transform"
-                          >
-                            + Add
-                          </Button>
+                          <span className="inline-flex h-10 items-center rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground shadow-sm shrink-0">
+                            Select
+                          </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                   {getFilteredProducts(item.searchQuery || '').length === 0 && (
