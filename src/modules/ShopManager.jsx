@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, Image as ImageIcon, Search, SlidersHorizontal, Store, Tag } from 'lucide-react';
+import { Check, Eye, EyeOff, Image as ImageIcon, Search, SlidersHorizontal, Store, Tag, Users } from 'lucide-react';
 import { db } from '../services/db';
+import TelegramRegistrationsPanel from './TelegramRegistrationsPanel';
 
 const makeDraft = (product) => ({
   shop_visible: Boolean(product.shop_visible),
@@ -18,6 +19,7 @@ export default function ShopManager({ products, suppliers, prices, brands, categ
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [supplierFilter, setSupplierFilter] = useState('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [activeSection, setActiveSection] = useState('products');
   const [drafts, setDrafts] = useState({});
   const [saving, setSaving] = useState('');
   const sentinelRef = useRef(null);
@@ -112,6 +114,12 @@ export default function ShopManager({ products, suppliers, prices, brands, categ
         <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm"><strong className="text-lg">{liveCount}</strong><span className="ml-2 text-muted-foreground">products live in shop</span></div>
       </header>
 
+      <div role="tablist" aria-label="Telegram shop administration" className="flex gap-2 border-b border-border">
+        <button role="tab" aria-selected={activeSection === 'products'} onClick={() => setActiveSection('products')} className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold ${activeSection === 'products' ? 'border-rose-700 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}><Store className="h-4 w-4"/>Products</button>
+        <button role="tab" aria-selected={activeSection === 'registrations'} onClick={() => setActiveSection('registrations')} className={`inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold ${activeSection === 'registrations' ? 'border-rose-700 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}><Users className="h-4 w-4"/>Telegram users</button>
+      </div>
+
+      <div hidden={activeSection !== 'products'}>
       <div className="flex flex-col gap-2">
         <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground">
           <Search className="h-4 w-4 shrink-0"/><input className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a product by name or barcode"/>
@@ -180,6 +188,10 @@ export default function ShopManager({ products, suppliers, prices, brands, categ
       </div>
       {shownProducts.length > 0 && limit < filteredProducts.length && <div ref={sentinelRef} className="py-5 text-center text-xs text-muted-foreground">Loading more products…</div>}
       {!filteredProducts.length && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">No products match this view.</div>}
+      </div>
+      <div hidden={activeSection !== 'registrations'}>
+        <TelegramRegistrationsPanel />
+      </div>
     </section>
   );
 }
