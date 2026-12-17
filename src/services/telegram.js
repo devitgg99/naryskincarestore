@@ -23,6 +23,25 @@ export const getTelegramUser = () => {
   return tg.initDataUnsafe.user || null;
 };
 
+// Record Mini App visits through the server, which validates Telegram's signed initData.
+export const registerTelegramMiniAppVisit = async () => {
+  const initData = getTelegram()?.initData;
+  if (!initData) return false;
+
+  try {
+    const response = await fetch('/api/telegram/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ initData }),
+    });
+    if (!response.ok) throw new Error(`Registration tracking returned ${response.status}.`);
+    return true;
+  } catch (error) {
+    console.warn('Telegram registration tracking is unavailable:', error.message);
+    return false;
+  }
+};
+
 // Initialize Telegram Mini App viewport & theme
 export const initTelegramMiniApp = ({ onThemeChange } = {}) => {
   const tg = getTelegram();

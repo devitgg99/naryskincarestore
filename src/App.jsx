@@ -16,7 +16,7 @@ import CategoryManager from './modules/CategoryManager';
 import Dashboard from './modules/Dashboard';
 import UserProductCatalog from './modules/UserProductCatalog';
 import { auth } from './services/auth';
-import { initTelegramMiniApp, isTelegramMiniApp, getTelegramUser } from './services/telegram';
+import { initTelegramMiniApp, isTelegramMiniApp, getTelegramUser, registerTelegramMiniAppVisit } from './services/telegram';
 import { usePortalData } from './hooks/usePortalData';
 import { Button } from '@/components/ui/button';
 import TelegramShop from './modules/TelegramShop';
@@ -85,6 +85,8 @@ function AdminApp() {
         setTheme(tgTheme);
       },
     });
+
+    registerTelegramMiniAppVisit();
 
     const tgUser = getTelegramUser();
     const existingUser = auth.getCurrentUser();
