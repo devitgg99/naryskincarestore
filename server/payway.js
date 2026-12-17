@@ -86,6 +86,22 @@ export function isApprovedPayment(details, expectedAmount, expectedCurrency = 'U
 
 export async function markOrderPaid(tranId) {
   const encodedId = encodeURIComponent(tranId);
+  const sessions = await dbRequest(`shop_payment_sessions?invoice_number=eq.${encodedId}&select=id,total_amount,status,order_id`);
+  const session = sessions?.[0];
+  if (session) {
+    if (session.order_id) return { paid: true, order: { id: session.order_id } };
+    if (session.status !== 'pending') return { paid: false, order: { id: session.id } };
+    const details = await checkPayWayTransaction(tranId);
+    if (!isApprovedPayment(details, Number(session.total_amount), 'USD')) return { paid: false, order: { id: session.id } };
+    const createdOrderId = await dbRequest('rpc/complete_shop_payment', {
+      method: 'POST',
+      body: { p_invoice_number: tranId },
+    });
+    const orderId = typeof createdOrderId === 'string' ? createdOrderId : createdOrderId?.id;
+    return { paid: true, order: { id: orderId } };
+  }
+
+  // Complete legacy pending orders created before the unpaid checkout-session flow.
   const rows = await dbRequest(`orders?invoice_number=eq.${encodedId}&select=id,total_amount,status,invoice_number`);
   const order = rows?.[0];
   if (!order) throw new Error('Order not found.');

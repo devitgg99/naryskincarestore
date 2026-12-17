@@ -20,8 +20,9 @@ import { initTelegramMiniApp, isTelegramMiniApp, getTelegramUser } from './servi
 import { usePortalData } from './hooks/usePortalData';
 import { Button } from '@/components/ui/button';
 import TelegramShop from './modules/TelegramShop';
+import ShopManager from './modules/ShopManager';
 
-const VALID_TABS = ['dashboard', 'pricing', 'customers', 'invoice', 'sales', 'stock', 'brands', 'categories', 'catalog'];
+const VALID_TABS = ['dashboard', 'pricing', 'customers', 'invoice', 'sales', 'stock', 'brands', 'categories', 'shop', 'catalog'];
 
 const getInitialTab = () => {
   const hash = window.location.hash.replace(/^#\/?/, '');
@@ -282,6 +283,17 @@ function AdminApp() {
             brands={brands}
             products={products}
             onRefresh={loadData}
+            showToast={showToast}
+          />
+        );
+      case 'shop':
+        return (
+          <ShopManager
+            products={products}
+            suppliers={suppliers}
+            prices={prices}
+            brands={brands}
+            onRefresh={refreshPricingData}
             showToast={showToast}
           />
         );

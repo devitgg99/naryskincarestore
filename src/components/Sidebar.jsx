@@ -14,7 +14,8 @@ import {
   LayoutDashboard,
   Keyboard,
   LogOut,
-  ShoppingBag
+  ShoppingBag,
+  Store
 } from 'lucide-react';
 import { getSupabaseConfig, db } from '../services/db';
 import { Button } from '@/components/ui/button';
@@ -45,6 +46,7 @@ export default function Sidebar({
     { id: 'stock', label: 'Stock Tracker', icon: Package },
     { id: 'brands', label: 'Brand Manager', icon: Tag },
     { id: 'categories', label: 'Category Manager', icon: Layers },
+    { id: 'shop', label: 'Telegram Shop', icon: Store },
   ];
 
   const handleResetMock = () => {

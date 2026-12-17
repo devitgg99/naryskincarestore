@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, Minus, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { db } from '../services/db';
+import { ArrowLeft, Check, ChevronDown, Minus, Music2, Pause, Play, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { getTelegram, initTelegramMiniApp, telegramHaptic } from '../services/telegram';
 import './telegram-shop.css';
 
@@ -29,7 +28,10 @@ export default function TelegramShop() {
   const [paymentState, setPaymentState] = useState('idle');
   const [paymentError, setPaymentError] = useState('');
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicUnavailable, setMusicUnavailable] = useState(false);
   const sentinel = useRef(null);
+  const musicRef = useRef(null);
 
   useEffect(() => {
     initTelegramMiniApp();
@@ -39,17 +41,7 @@ export default function TelegramShop() {
     fetch('/api/shop/catalog')
       .then(async (response) => { const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.error || 'Shop catalog is unavailable.'); return result; })
       .then((result) => { if (alive) { setCatalog({ products: result.products || [], prices: result.prices || [], brands: result.brands || [], categories: result.categories || [] }); setCatalogError(''); } })
-      .catch(async (error) => {
-        try {
-          const [products, prices, brands, categories] = await Promise.all([db.getProducts(), db.getSupplierPrices(), db.getBrands(), db.getCategories()]);
-          if (alive) {
-            setCatalog({ products: products || [], prices: prices || [], brands: brands || [], categories: categories || [] });
-            setCatalogError(products?.length ? '' : (error.message || 'Shop catalog is unavailable.'));
-          }
-        } catch {
-          if (alive) setCatalogError(error.message || 'Shop catalog is unavailable.');
-        }
-      })
+      .catch((error) => { if (alive) setCatalogError(error.message || 'Shop catalog is unavailable.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, []);
@@ -59,11 +51,11 @@ export default function TelegramShop() {
   const brandNames = useMemo(() => new Map(catalog.brands.map((item) => [String(item.id), item.name])), [catalog.brands]);
   const categoryNames = useMemo(() => new Map(catalog.categories.map((item) => [String(item.id), item.name])), [catalog.categories]);
   const priceOf = useCallback((product) => {
-    const direct = Number(product.selling_price);
-    if (direct > 0) return Math.round((direct + Number.EPSILON) * 100) / 100;
-    const wholesale = catalog.prices.filter((row) => row.product_id === product.id && Number(row.price) > 0).map((row) => Number(row.price));
-    const amount = wholesale.length ? Math.max(...wholesale) + 0.2 : (Number(product.base_price) || 0) + 0.2;
-    return Math.round((amount + Number.EPSILON) * 100) / 100;
+    return Math.round(((Number(product.shop_price) || 0) + Number.EPSILON) * 100) / 100;
+  }, []);
+  const supplierStock = useCallback((product) => {
+    const row = catalog.prices.find((item) => String(item.product_id) === String(product.id) && String(item.supplier_id) === String(product.shop_supplier_id));
+    return Number(row?.stock_qty) || 0;
   }, [catalog.prices]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -92,6 +84,23 @@ export default function TelegramShop() {
   const changeQty = (product, delta) => {
     telegramHaptic('light');
     setCart((current) => { const next = { ...current }; const amount = (next[String(product.id)] || 0) + delta; if (amount <= 0) delete next[String(product.id)]; else next[String(product.id)] = amount; return next; });
+  };
+
+  const toggleMusic = async () => {
+    const audio = musicRef.current;
+    if (!audio || musicUnavailable) return;
+    if (musicPlaying) {
+      audio.pause();
+      setMusicPlaying(false);
+      return;
+    }
+    try {
+      await audio.play();
+      setMusicPlaying(true);
+    } catch {
+      setMusicUnavailable(true);
+      setMusicPlaying(false);
+    }
   };
 
   const startCheckout = async () => {
@@ -142,7 +151,7 @@ export default function TelegramShop() {
   }, [paymentSession, paymentState]);
 
   return <main className="shop-shell">
-    <header className="shop-topbar"><div className="shop-mark"><span className="shop-mark-icon"><Sparkles size={17} /></span><span>NARY <small>BEAUTY SHOP</small></span></div><button className="shop-cart-icon" aria-label="Open cart" onClick={() => setCartOpen(true)}><ShoppingBag size={19} />{count > 0 && <i>{count}</i>}</button></header>
+    <header className="shop-topbar"><div className="shop-mark"><span className="shop-mark-icon"><Sparkles size={17} /></span><span>NARY <small>BEAUTY SHOP</small></span></div><div className="shop-top-actions"><button className="shop-music-toggle" onClick={toggleMusic} disabled={musicUnavailable} aria-label={musicPlaying ? 'Pause background music' : 'Play background music'} title={musicUnavailable ? 'Add the shop music file to enable music' : 'Background music'}>{musicPlaying ? <Pause size={16}/> : <Music2 size={16}/>}<span>{musicUnavailable ? 'Music soon' : musicPlaying ? 'Pause' : 'Music'}</span></button><audio ref={musicRef} src="/shop-music.mp3" loop preload="none" onError={() => {setMusicUnavailable(true);setMusicPlaying(false);}}/><button className="shop-cart-icon" aria-label="Open cart" onClick={() => setCartOpen(true)}><ShoppingBag size={19} />{count > 0 && <i>{count}</i>}</button></div></header>
     <section className="shop-hero"><div className="shop-hero-copy"><span className="shop-eyebrow">YOUR BEAUTY, YOUR WAY</span><h1>A little glow<br />goes a long way.</h1><p>Discover skincare picks made for your everyday ritual.</p><a href="#shop-products" onClick={() => telegramHaptic('light')}>Explore collection <span>↓</span></a></div><div className="shop-hero-art"><div className="shop-orb shop-orb-one"/><div className="shop-orb shop-orb-two"/><span>✿</span></div></section>
     <section className="shop-content" id="shop-products">
       <div className="shop-section-heading"><div><span className="shop-eyebrow">THE COLLECTION</span><h2>Find your favorite</h2></div><span className="shop-result-count">{filtered.length} items</span></div>
@@ -170,7 +179,7 @@ export default function TelegramShop() {
       <button className="shop-dock-bag" onClick={() => setCartOpen(true)}><span className="shop-dock-bag-icon"><ShoppingBag size={18}/>{count > 0 && <i>{count}</i>}</span><span className="shop-dock-bag-label">{count ? 'View bag' : 'Your bag'}<small>{count ? `${count} ${count === 1 ? 'item' : 'items'}` : 'Start shopping'}</small></span><strong>{count ? `$${total.toFixed(2)}` : '—'}</strong></button>
     </nav>
     {filtersOpen && <div className="shop-overlay shop-filter-overlay" onMouseDown={(e) => {if(e.target===e.currentTarget)setFiltersOpen(false);}}><section className="shop-filter-sheet"><header><div><span className="shop-eyebrow">MAKE IT YOURS</span><h2>Find the right fit</h2></div><button onClick={() => setFiltersOpen(false)} aria-label="Close filters"><X/></button></header><label className="shop-search"><Search size={17}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products"/></label><div className="shop-sheet-label">BRAND</div><div className="shop-chips"><button className={brand === 'all' ? 'active' : ''} onClick={() => setBrand('all')}>All brands</button>{catalog.brands.map((item) => <button key={item.id} className={brand === String(item.id) ? 'active' : ''} onClick={() => setBrand(brand === String(item.id) ? 'all' : String(item.id))}>{item.name}</button>)}</div><div className="shop-sheet-label">CATEGORY</div><div className="shop-chips">{catalog.categories.map((item) => <button key={item.id} className={category === String(item.id) ? 'active' : ''} onClick={() => setCategory(category === String(item.id) ? 'all' : String(item.id))}>{item.name}</button>)}</div><div className="shop-sheet-label">SORT BY</div><div className="shop-sheet-sorts">{[['featured','Featured'],['price-low','Price: low to high'],['price-high','Price: high to low'],['name','Name']].map(([value,label]) => <button key={value} className={sort === value ? 'active' : ''} onClick={() => setSort(value)}>{label}</button>)}</div><div className="shop-sheet-actions"><button onClick={() => {setQuery('');setBrand('all');setCategory('all');setSort('featured');}}>Reset</button><button className="shop-sheet-show" onClick={() => setFiltersOpen(false)}>Show {filtered.length} {filtered.length === 1 ? 'item' : 'items'} <ArrowLeft size={15}/></button></div></section></div>}
-    {activeProduct && <div className="shop-overlay" onMouseDown={(e) => {if(e.target===e.currentTarget)setActiveProduct(null);}}><section className="shop-detail"><button className="shop-close" onClick={() => setActiveProduct(null)} aria-label="Close"><X/></button><div className="shop-detail-image">{activeProduct.image_url || activeProduct.image ? <img src={activeProduct.image_url || activeProduct.image} alt=""/> : <div className="shop-image-placeholder"><span>{(activeProduct.name_en || 'N').slice(0,1)}</span></div>}</div><div className="shop-detail-body"><span className="shop-eyebrow">{brandNames.get(String(activeProduct.brand_id)) || 'NARY BEAUTY'}</span><h2>{activeProduct.name_en || activeProduct.name_kh}</h2>{activeProduct.name_kh && <p>{activeProduct.name_kh}</p>}<strong>${priceOf(activeProduct).toFixed(2)}</strong><button className="shop-detail-add" onClick={() => changeQty(activeProduct,1)}><Plus size={18}/> Add to bag</button></div></section></div>}
+    {activeProduct && <div className="shop-overlay" onMouseDown={(e) => {if(e.target===e.currentTarget)setActiveProduct(null);}}><section className="shop-detail"><button className="shop-close" onClick={() => setActiveProduct(null)} aria-label="Close"><X/></button><div className="shop-detail-image">{activeProduct.image_url || activeProduct.image ? <img src={activeProduct.image_url || activeProduct.image} alt={activeProduct.name_en || activeProduct.name_kh}/> : <div className="shop-image-placeholder"><span>{(activeProduct.name_en || 'N').slice(0,1)}</span></div>}</div><div className="shop-detail-body"><span className="shop-eyebrow">{brandNames.get(String(activeProduct.brand_id)) || 'NARY BEAUTY'}{categoryNames.get(String(activeProduct.category_id)) ? ` · ${categoryNames.get(String(activeProduct.category_id))}` : ''}</span><h2>{activeProduct.name_en || activeProduct.name_kh}</h2>{activeProduct.name_kh && <p>{activeProduct.name_kh}</p>}<strong>${priceOf(activeProduct).toFixed(2)}</strong>{activeProduct.shop_description && <p className="shop-product-description">{activeProduct.shop_description}</p>}<div className="shop-detail-facts">{activeProduct.barcode && <span>Product code <b>{activeProduct.barcode}</b></span>}<span>Supplier stock <b>{supplierStock(activeProduct) > 0 ? `${supplierStock(activeProduct)} available` : 'Check availability'}</b></span></div><button className="shop-detail-add" onClick={() => {changeQty(activeProduct,1);setActiveProduct(null);}}><Plus size={18}/> Add to bag</button></div></section></div>}
     {cartOpen && <div className="shop-overlay" onMouseDown={(e) => {if(e.target===e.currentTarget)setCartOpen(false);}}><section className="shop-bag"><header><button onClick={() => setCartOpen(false)} aria-label="Back to shopping"><ArrowLeft/></button><div><span className="shop-eyebrow">YOUR SELECTION</span><h2>{paymentState === 'paid' ? 'Payment confirmed' : paymentSession ? 'Scan to pay' : 'Shopping bag'} <small>({count})</small></h2></div><button onClick={() => setCartOpen(false)} aria-label="Close bag"><X/></button></header>
     {paymentState === 'paid' ? <div className="shop-payment-success"><span><Check size={28}/></span><h3>Payment received</h3><p>Your order <strong>{paymentSession?.tranId}</strong> is confirmed. Thank you for shopping with Nary Beauty.</p><button onClick={() => {setCartOpen(false);setPaymentSession(null);setPaymentState('idle');}}>Continue shopping</button></div> : paymentSession ? <div className="shop-payment-view"><span className="shop-eyebrow">ORDER {paymentSession.tranId}</span><h3>Scan with any KHQR banking app</h3>{paymentSession.sandbox && <span className="shop-sandbox-note">Sandbox test · no real payment</span>}<div className="shop-payment-qr">{paymentSession.qrImage ? <img src={paymentSession.qrImage} alt="ABA KHQR payment code"/> : paymentSession.qrString ? <img src={`https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(paymentSession.qrString)}`} alt="ABA KHQR payment code"/> : <div className="shop-qr-missing">QR image unavailable. Please try again.</div>}</div><strong>${Number(paymentSession.amount).toFixed(2)} USD</strong><p><span className="shop-pending-dot"/>Waiting for payment confirmation…</p>{paymentSession.deeplink && <a className="shop-open-aba" href={paymentSession.deeplink}>Open ABA Mobile</a>}{paymentSession.checkoutUrl && <a className="shop-open-aba" href={paymentSession.checkoutUrl} target="_blank" rel="noreferrer">Open secure PayWay checkout</a>}<small>Keep this screen open. We’ll confirm your payment automatically.</small></div> : <><div className="shop-bag-items">{count === 0 ? <div className="shop-bag-empty"><ShoppingBag/><p>Your bag is waiting for something lovely.</p></div> : Object.entries(cart).map(([id, quantity]) => { const product = catalog.products.find((p) => String(p.id) === id); if (!product) return null; return <div className="shop-bag-item" key={id}><div className="shop-bag-thumb">{(product.image_url || product.image) ? <img src={product.image_url || product.image} alt=""/> : <span>{(product.name_en || 'N').slice(0,1)}</span>}</div><div className="shop-bag-item-info"><strong>{product.name_en || product.name_kh}</strong><span>${priceOf(product).toFixed(2)}</span><div className="shop-qty"><button onClick={() => changeQty(product,-1)} aria-label="Remove one"><Minus size={14}/></button><b>{quantity}</b><button onClick={() => changeQty(product,1)} aria-label="Add one"><Plus size={14}/></button></div></div><strong className="shop-line-total">${(priceOf(product)*quantity).toFixed(2)}</strong></div>;})}
       {count > 0 && <div className="shop-checkout-form"><div className="shop-checkout-form-heading">Where should we send your order?</div><label>Name<input value={checkoutName} onChange={(e) => setCheckoutName(e.target.value)} autoComplete="name" placeholder="Your name"/></label><label>Phone<input value={checkoutPhone} onChange={(e) => setCheckoutPhone(e.target.value)} autoComplete="tel" inputMode="tel" placeholder="Your phone number"/></label><div className="shop-delivery-options"><button className={deliveryType === 'delivery' ? 'active' : ''} onClick={() => setDeliveryType('delivery')}>Delivery <small>+$1.50</small></button><button className={deliveryType === 'pickup' ? 'active' : ''} onClick={() => setDeliveryType('pickup')}>Store pickup <small>Free</small></button></div>{deliveryType === 'delivery' && <label>Delivery address<input value={checkoutAddress} onChange={(e) => setCheckoutAddress(e.target.value)} autoComplete="street-address" placeholder="House, street, area"/></label>}</div>}

@@ -8,7 +8,7 @@ const send = (res, status, body) => res.status(status).json(body);
 export default async function handler(req, res) {
   if (req.method !== 'POST') return send(res, 405, { error: 'Method not allowed.' });
 
-  let orderId;
+  let sessionId;
   try {
     const { merchantId, apiKey, baseUrl } = getPayWayConfig();
     const { items = [], customer = {}, deliveryType = 'delivery' } = req.body || {};
@@ -36,38 +36,41 @@ export default async function handler(req, res) {
       return send(res, 400, { error: 'A product quantity cannot exceed 99.' });
     }
     const ids = [...quantities.keys()];
-    const products = await dbRequest(`products?select=id,name_en,name_kh,selling_price,base_price&id=in.(${ids.join(',')})`);
-    if (products.length !== ids.length) return send(res, 400, { error: 'Some products are no longer available. Refresh the shop and try again.' });
-    const prices = await dbRequest(`supplier_prices?select=product_id,price&product_id=in.(${ids.join(',')})`);
-    const priceRows = new Map();
-    (prices || []).forEach((row) => {
-      const amount = Number(row.price);
-      if (amount > 0) priceRows.set(row.product_id, [...(priceRows.get(row.product_id) || []), amount]);
-    });
+    const products = await dbRequest(`products?shop_visible=eq.true&select=id,name_en,name_kh,shop_price,shop_supplier_id&id=in.(${ids.join(',')})`);
+    if (products.length !== ids.length) return send(res, 400, { error: 'Some products are no longer available in the shop. Refresh and try again.' });
+    const prices = await dbRequest(`supplier_prices?select=product_id,supplier_id,price&product_id=in.(${ids.join(',')})`);
+    const priceRows = new Map((prices || []).map((row) => [`${row.product_id}:${row.supplier_id}`, Number(row.price) || 0]));
     const lineItems = products.map((product) => {
-      const direct = Number(product.selling_price);
-      const suppliers = priceRows.get(product.id) || [];
-      const unitPrice = direct > 0 ? direct : suppliers.length ? Math.max(...suppliers) + 0.2 : (Number(product.base_price) || 0) + 0.2;
+      const supplierId = product.shop_supplier_id;
+      const supplierPrice = priceRows.get(`${product.id}:${supplierId}`);
+      const unitPrice = Number(product.shop_price);
+      if (!supplierId || !(supplierPrice > 0) || !(unitPrice > 0)) {
+        throw new Error(`Shop pricing or supplying vendor is missing for ${product.name_en || product.id}.`);
+      }
       const quantity = quantities.get(product.id);
-      return { product_id: product.id, custom_name: product.name_kh || product.name_en, supplier_price: 0, unit_price: Number(unitPrice.toFixed(2)), quantity, subtotal: Number((unitPrice * quantity).toFixed(2)) };
+      return { product_id: product.id, custom_name: product.name_kh || product.name_en, supplier_id: supplierId, supplier_price: supplierPrice, unit_price: Number(unitPrice.toFixed(2)), quantity, subtotal: Number((unitPrice * quantity).toFixed(2)) };
     });
     const deliveryFee = deliveryType === 'pickup' ? 0 : 1.5;
     const amount = Number((lineItems.reduce((sum, item) => sum + item.subtotal, 0) + deliveryFee).toFixed(2));
     if (amount < 0.01) return send(res, 400, { error: 'The order total must be at least $0.01.' });
 
-    const customerRows = await dbRequest('customers?select=id', {
-      method: 'POST', body: { name, phone, location_note: deliveryType === 'pickup' ? 'Telegram shop pickup' : address }, prefer: 'return=representation',
-    });
-    const customerId = customerRows?.[0]?.id;
     const tranId = makeTransactionId();
-    const orderRows = await dbRequest('orders?select=id,invoice_number,total_amount', {
+    const paymentSessions = await dbRequest('shop_payment_sessions?select=id', {
       method: 'POST',
-      body: { customer_id: customerId, delivery_fee: deliveryFee, total_amount: amount, status: 'pending', invoice_number: tranId, ordered_at: new Date().toISOString() },
+      body: {
+        invoice_number: tranId,
+        customer_name: name,
+        customer_phone: phone,
+        location_note: deliveryType === 'pickup' ? 'Telegram shop pickup' : address,
+        delivery_fee: deliveryFee,
+        total_amount: amount,
+        line_items: lineItems,
+        status: 'pending',
+      },
       prefer: 'return=representation',
     });
-    orderId = orderRows?.[0]?.id;
-    if (!orderId) throw new Error('Order could not be saved.');
-    await dbRequest('order_items', { method: 'POST', body: lineItems.map((item) => ({ ...item, order_id: orderId })), prefer: 'return=minimal' });
+    sessionId = paymentSessions?.[0]?.id;
+    if (!sessionId) throw new Error('Unable to start the payment session.');
 
     const reqTime = utcRequestTime();
     const paymentOption = 'abapay_khqr_deeplink';
@@ -86,7 +89,7 @@ export default async function handler(req, res) {
     const continueSuccessUrl = '';
     const returnDeeplink = '';
     const customFields = '';
-    const returnParams = JSON.stringify({ order_id: orderId });
+    const returnParams = JSON.stringify({ invoice_number: tranId });
     const payout = '';
     const additionalParams = '';
     const googlePayToken = '';
@@ -141,11 +144,10 @@ export default async function handler(req, res) {
     const result = await paywayResponse.json().catch(() => ({}));
     if (!paywayResponse.ok || !['0', '00'].includes(String(result?.status?.code ?? ''))) {
       console.error('PayWay QR generation failed:', paywayResponse.status, result?.status?.message);
-      await dbRequest(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', body: { status: 'cancelled' }, prefer: 'return=minimal' }).catch(() => {});
+      await dbRequest(`shop_payment_sessions?id=eq.${encodeURIComponent(sessionId)}`, { method: 'PATCH', body: { status: 'cancelled' }, prefer: 'return=minimal' }).catch(() => {});
       return send(res, 502, { error: 'Could not create the payment QR. Please try again or contact the shop.' });
     }
     return send(res, 200, {
-      orderId,
       tranId,
       amount,
       currency,
@@ -157,7 +159,7 @@ export default async function handler(req, res) {
       sandbox: /sandbox/i.test(baseUrl),
     });
   } catch (error) {
-    if (orderId) await dbRequest(`orders?id=eq.${encodeURIComponent(orderId)}`, { method: 'PATCH', body: { status: 'cancelled' }, prefer: 'return=minimal' }).catch(() => {});
+    if (sessionId) await dbRequest(`shop_payment_sessions?id=eq.${encodeURIComponent(sessionId)}`, { method: 'PATCH', body: { status: 'cancelled' }, prefer: 'return=minimal' }).catch(() => {});
     const configMissing = /credentials are not configured|database access is not configured/i.test(error?.message || '');
     console.error('PayWay checkout error:', error?.message || error);
     return send(res, configMissing ? 503 : 500, { error: configMissing ? error.message : 'Checkout could not start. Please try again.' });
