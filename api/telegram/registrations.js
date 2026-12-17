@@ -23,7 +23,7 @@ export default async function handler(req, res) {
 
   try {
     const rows = await dbRequest(
-      `telegram_miniapp_registrations?select=telegram_id,username,first_name,last_name,photo_url,language_code,first_registered_at,last_seen_at&order=first_registered_at.desc&limit=${PAGE_SIZE}&offset=${offset}`
+      `telegram_miniapp_registrations?select=telegram_id,username,first_name,last_name,photo_url,profile_image_url,language_code,first_registered_at,last_seen_at&order=first_registered_at.desc&limit=${PAGE_SIZE}&offset=${offset}`
     );
     return res.status(200).json({ registrations: rows || [], hasMore: (rows || []).length === PAGE_SIZE });
   } catch (error) {

@@ -93,7 +93,7 @@ export default function TelegramRegistrationsPanel() {
               {filteredRegistrations.map((user) => {
                 const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || 'Telegram user';
                 return <tr key={user.telegram_id}>
-                  <td className="px-4 py-3"><div className="flex items-center gap-2.5">{user.photo_url ? <img src={user.photo_url} alt="" className="h-8 w-8 rounded-full object-cover"/> : <span className="grid h-8 w-8 place-items-center rounded-full bg-muted font-bold text-muted-foreground">{name.slice(0, 1).toUpperCase()}</span>}<span><strong className="block text-foreground">{name}</strong><span className="text-muted-foreground">{user.username ? `@${user.username}` : 'No username'}</span></span></div></td>
+                  <td className="px-4 py-3"><div className="flex items-center gap-2.5">{user.profile_image_url || user.photo_url ? <img src={user.profile_image_url || user.photo_url} alt="" className="h-8 w-8 rounded-full object-cover"/> : <span className="grid h-8 w-8 place-items-center rounded-full bg-muted font-bold text-muted-foreground">{name.slice(0, 1).toUpperCase()}</span>}<span><strong className="block text-foreground">{name}</strong><span className="text-muted-foreground">{user.username ? `@${user.username}` : 'No username'}</span></span></div></td>
                   <td className="px-4 py-3 font-mono">{user.telegram_id}</td>
                   <td className="px-4 py-3">{user.language_code || '—'}</td>
                   <td className="px-4 py-3">{formatDate(user.first_registered_at)}</td>

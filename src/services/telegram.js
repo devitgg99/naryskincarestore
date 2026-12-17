@@ -42,6 +42,19 @@ export const registerTelegramMiniAppVisit = async () => {
   }
 };
 
+export const saveTelegramProfileImage = async (imageData, previousImageUrl) => {
+  const initData = getTelegram()?.initData;
+  if (!initData) throw new Error('Open the shop from Telegram to save your profile photo.');
+  const response = await fetch('/api/telegram/profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ initData, imageData, previousImageUrl }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Could not save the profile photo.');
+  return result.profileImageUrl;
+};
+
 // Initialize Telegram Mini App viewport & theme
 export const initTelegramMiniApp = ({ onThemeChange } = {}) => {
   const tg = getTelegram();

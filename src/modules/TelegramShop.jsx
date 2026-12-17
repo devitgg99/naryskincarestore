@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronDown, Home, Minus, Music2, Pause, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Trash2, UserRound, X } from 'lucide-react';
-import { getTelegram, initTelegramMiniApp, registerTelegramMiniAppVisit, telegramHaptic } from '../services/telegram';
+import { getTelegram, initTelegramMiniApp, registerTelegramMiniAppVisit, saveTelegramProfileImage, telegramHaptic } from '../services/telegram';
 import './telegram-shop.css';
 
 const PAGE_SIZE = 12;
@@ -56,6 +56,7 @@ export default function TelegramShop() {
   const [checkoutAddress, setCheckoutAddress] = useState(() => localStorage.getItem('nary_shop_customer_address') || '');
   const [profilePhoto, setProfilePhoto] = useState(() => localStorage.getItem(PROFILE_PHOTO_KEY) || '');
   const [profileError, setProfileError] = useState('');
+  const [profileUploading, setProfileUploading] = useState(false);
   const [showPaymentCode, setShowPaymentCode] = useState(false);
   const [deliveryType, setDeliveryType] = useState('delivery');
   const [paymentSession, setPaymentSession] = useState(null);
@@ -133,13 +134,18 @@ export default function TelegramShop() {
     const file = event.target.files?.[0];
     if (!file) return;
     setProfileError('');
+    setProfileUploading(true);
+    const telegramId = getTelegram()?.initDataUnsafe?.user?.id;
     try {
-      const photo = await compressProfilePhoto(file);
-      localStorage.setItem(PROFILE_PHOTO_KEY, photo);
-      setProfilePhoto(photo);
+      if (!telegramId) throw new Error('Open the shop from your Telegram bot to save a profile photo.');
+      const compressed = await compressProfilePhoto(file);
+      const savedUrl = await saveTelegramProfileImage(compressed, profilePhoto);
+      localStorage.setItem(PROFILE_PHOTO_KEY, savedUrl);
+      setProfilePhoto(savedUrl);
     } catch (error) {
       setProfileError(error.message || 'Could not save this photo.');
     } finally {
+      setProfileUploading(false);
       event.target.value = '';
     }
   };
@@ -249,9 +255,9 @@ export default function TelegramShop() {
       <div className="shop-page-heading"><span className="shop-eyebrow">YOUR DETAILS</span><h1>Profile</h1></div>
       <div className="shop-profile-card">
         <div className="shop-profile-intro">
-          <button type="button" className="shop-profile-photo-button" onClick={() => profilePhotoInput.current?.click()} aria-label="Upload profile photo">
+          <button type="button" className="shop-profile-photo-button" disabled={profileUploading} onClick={() => profilePhotoInput.current?.click()} aria-label="Upload profile photo">
             {profilePhoto || getTelegram()?.initDataUnsafe?.user?.photo_url ? <img src={profilePhoto || getTelegram()?.initDataUnsafe?.user?.photo_url} alt="Profile" className="shop-profile-avatar-image"/> : <span className="shop-profile-avatar"><UserRound size={22}/></span>}
-            <small>Upload photo</small>
+            <small>{profileUploading ? 'Saving…' : 'Upload photo'}</small>
           </button>
           <input ref={profilePhotoInput} className="shop-visually-hidden" type="file" accept="image/*" onChange={handleProfilePhotoChange}/>
           <div><strong>{getTelegram()?.initDataUnsafe?.user?.first_name || 'Shop customer'}</strong><small>{getTelegram()?.initDataUnsafe?.user?.username ? `@${getTelegram().initDataUnsafe.user.username}` : 'Telegram Mini App'}</small></div>
