@@ -40,7 +40,7 @@ export default function TelegramShop() {
     let alive = true;
     fetch('/api/shop/catalog')
       .then(async (response) => { const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.error || 'Shop catalog is unavailable.'); return result; })
-      .then((result) => { if (alive) { setCatalog({ products: result.products || [], prices: result.prices || [], brands: result.brands || [], categories: result.categories || [] }); setCatalogError(''); } })
+      .then((result) => { if (alive) { const products = result.products || []; const availableProductIds = new Set(products.map((product) => String(product.id))); setCatalog({ products, prices: result.prices || [], brands: result.brands || [], categories: result.categories || [] }); setCart((current) => Object.fromEntries(Object.entries(current).filter(([id, quantity]) => availableProductIds.has(id) && Number(quantity) > 0))); setCatalogError(''); } })
       .catch((error) => { if (alive) setCatalogError(error.message || 'Shop catalog is unavailable.'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -76,8 +76,9 @@ export default function TelegramShop() {
     return () => observer.disconnect();
   }, [limit, filtered.length]);
 
-  const count = Object.values(cart).reduce((total, quantity) => total + quantity, 0);
-  const total = Object.entries(cart).reduce((sum, [id, quantity]) => sum + priceOf(catalog.products.find((p) => String(p.id) === id) || {}) * quantity, 0);
+  const cartItems = Object.entries(cart).flatMap(([id, quantity]) => { const product = catalog.products.find((item) => String(item.id) === id); const amount = Number(quantity); return product && Number.isFinite(amount) && amount > 0 ? [{ id, quantity: amount, product }] : []; });
+  const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const total = cartItems.reduce((sum, item) => sum + priceOf(item.product) * item.quantity, 0);
   const deliveryFee = deliveryType === 'pickup' ? 0 : 1.5;
   const paymentTotal = Number((total + deliveryFee).toFixed(2));
   const activeFilterCount = Number(brand !== 'all') + Number(category !== 'all') + Number(Boolean(query.trim()));
@@ -116,7 +117,7 @@ export default function TelegramShop() {
     try {
       const response = await fetch('/api/payway/create-qr', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: Object.entries(cart).map(([product_id, quantity]) => ({ product_id, quantity })), customer: { name: checkoutName.trim(), phone: checkoutPhone.trim(), address: checkoutAddress.trim() }, deliveryType }),
+        body: JSON.stringify({ items: cartItems.map(({ id: product_id, quantity }) => ({ product_id, quantity })), customer: { name: checkoutName.trim(), phone: checkoutPhone.trim(), address: checkoutAddress.trim() }, deliveryType }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not start PayWay checkout.');
