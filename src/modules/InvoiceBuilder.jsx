@@ -1,10 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-  Plus,
   RefreshCw,
   Grid,
   Download,
-  FileText,
 } from 'lucide-react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { db, getSupabaseConfig, generateDraftId } from '../services/db';
@@ -17,8 +15,6 @@ import { useLocalStorageSetting } from '../hooks/useLocalStorageSetting';
 import { useReceiptExport } from '../hooks/useReceiptExport';
 import DraftTabsBar from './invoice/components/DraftTabsBar';
 import InvoiceHeaderCard from './invoice/components/InvoiceHeaderCard';
-import PosQuickSearchBar from './invoice/components/PosQuickSearchBar';
-import BarcodeScannerModal from './invoice/components/BarcodeScannerModal';
 import LineItemRow from './invoice/components/LineItemRow';
 import CheckoutSummaryCard from './invoice/components/CheckoutSummaryCard';
 import InvoicePreviewModal from './invoice/components/InvoicePreviewModal';
@@ -1358,15 +1354,23 @@ export default function InvoiceBuilder({
             />
 
             {/* Line Items Grid */}
-            <Card className="p-4 sm:p-6 bg-card/60 backdrop-blur-md border-border shadow-xs space-y-4 min-w-0">
-              <div className="flex justify-between items-center flex-wrap gap-2">
-                <h3 className="text-xs sm:text-sm font-bold text-foreground uppercase tracking-wider">Line Items</h3>
+            <Card className="overflow-hidden bg-card/60 backdrop-blur-md border-border shadow-xs min-w-0">
+              <div className="flex flex-col gap-4 border-b border-border/70 p-4 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Invoice items</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">Choose products and set quantities below.</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+                    {lineItems.length} {lineItems.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
 
-                <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
                   <select
                     value={selectedBrandFilter}
                     onChange={(e) => setSelectedBrandFilter(e.target.value)}
-                    className="flex h-8 rounded-md border border-input bg-card px-2.5 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground flex-1 sm:flex-initial"
+                    className="flex h-10 min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground"
                   >
                     <option value="all">All Brands</option>
                     <option value="none">No Brand</option>
@@ -1378,7 +1382,7 @@ export default function InvoiceBuilder({
                   <select
                     value={selectedCategoryFilter}
                     onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                    className="flex h-8 rounded-md border border-input bg-card px-2.5 py-1 text-xs shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground flex-1 sm:flex-initial"
+                    className="flex h-10 min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring text-foreground"
                   >
                     <option value="all">All Categories</option>
                     <option value="none">No Category</option>
@@ -1402,67 +1406,16 @@ export default function InvoiceBuilder({
                       setBatchSearchQuery('');
                       setIsBatchModalOpen(true);
                     }}
-                    className="h-8 text-xs gap-1.5 flex-1 sm:flex-initial"
+                    className="h-10 gap-2 rounded-lg px-4 text-sm font-semibold"
                   >
                     <Grid className="w-3.5 h-3.5 text-primary" />
-                    <span>Batch Add</span>
+                    <span>Choose products</span>
                   </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={addLineItem}
-                    className="h-8 text-xs gap-1.5 flex-1 sm:flex-initial"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Item</span>
-                  </Button>
-
-                  {receiptTemplate === TEMPLATE_IDS.KHMER && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={loadSampleKhmerInvoice}
-                      className="h-8 text-xs gap-1.5 flex-1 sm:flex-initial"
-                      title="Load sample items matching the Khmer invoice reference"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Sample Data</span>
-                    </Button>
-                  )}
                 </div>
               </div>
 
-              <PosQuickSearchBar
-                quickInputRef={quickInputRef}
-                quickSearchQuery={quickSearchQuery}
-                setQuickSearchQuery={setQuickSearchQuery}
-                isQuickDropdownOpen={isQuickDropdownOpen}
-                setIsQuickDropdownOpen={setIsQuickDropdownOpen}
-                isScannerMode={isScannerMode}
-                setIsScannerMode={setIsScannerMode}
-                onBarcodeSubmit={handleBarcodeSubmit}
-                onOpenBarcodeCamera={openBarcodeCamera}
-                getFilteredProducts={getFilteredProducts}
-                productSupplierPrices={productSupplierPrices}
-                lineItems={lineItems}
-                onAddProduct={addProductToInvoice}
-              />
-
-              <BarcodeScannerModal
-                isCameraScannerOpen={isCameraScannerOpen}
-                cameraVideoRef={cameraVideoRef}
-                cameraScannerError={cameraScannerError}
-                onClose={() => {
-                  setIsCameraScannerOpen(false);
-                  stopCameraScanner();
-                }}
-              />
-
               {/* Line Items Cards List */}
-              <div className="space-y-4">
+              <div className="space-y-4 p-4 sm:p-6">
                 {lineItems.map((item, idx) => (
                   <LineItemRow
                     key={item.id}
