@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Eye, EyeOff, Image as ImageIcon, Search, Store, Tag } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Eye, EyeOff, Image as ImageIcon, Search, SlidersHorizontal, Store, Tag } from 'lucide-react';
 import { db } from '../services/db';
 
 const makeDraft = (product) => ({
@@ -9,17 +9,25 @@ const makeDraft = (product) => ({
   shop_description: product.shop_description || '',
 });
 
-export default function ShopManager({ products, suppliers, prices, brands, onRefresh, showToast }) {
+const PAGE_SIZE = 24;
+
+export default function ShopManager({ products, suppliers, prices, brands, categories, onRefresh, showToast }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const [brandFilter, setBrandFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [supplierFilter, setSupplierFilter] = useState('all');
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [drafts, setDrafts] = useState({});
   const [saving, setSaving] = useState('');
+  const sentinelRef = useRef(null);
 
   useEffect(() => {
     setDrafts(Object.fromEntries(products.map((product) => [String(product.id), makeDraft(product)])));
   }, [products]);
 
   const brandNames = useMemo(() => new Map(brands.map((brand) => [String(brand.id), brand.name])), [brands]);
+  const categoryNames = useMemo(() => new Map(categories.map((category) => [String(category.id), category.name])), [categories]);
   const suppliersByProduct = useMemo(() => {
     const map = new Map();
     prices.forEach((price) => {
@@ -32,15 +40,29 @@ export default function ShopManager({ products, suppliers, prices, brands, onRef
     });
     return map;
   }, [prices]);
-  const shownProducts = useMemo(() => {
+  const filteredProducts = useMemo(() => {
     const search = query.trim().toLowerCase();
     return products.filter((product) => {
       const draft = drafts[String(product.id)] || makeDraft(product);
       const matchesText = !search || [product.name_en, product.name_kh, product.barcode].some((value) => String(value || '').toLowerCase().includes(search));
       const matchesFilter = filter === 'all' || (filter === 'shown' ? draft.shop_visible : !draft.shop_visible);
-      return matchesText && matchesFilter;
+      const matchesBrand = brandFilter === 'all' || (brandFilter === 'none' ? !product.brand_id : String(product.brand_id || '') === brandFilter);
+      const matchesCategory = categoryFilter === 'all' || (categoryFilter === 'none' ? !product.category_id : String(product.category_id || '') === categoryFilter);
+      const matchesSupplier = supplierFilter === 'all' || (supplierFilter === 'none' ? !draft.shop_supplier_id : String(draft.shop_supplier_id || '') === supplierFilter);
+      return matchesText && matchesFilter && matchesBrand && matchesCategory && matchesSupplier;
     });
-  }, [products, drafts, query, filter]);
+  }, [products, drafts, query, filter, brandFilter, categoryFilter, supplierFilter]);
+  const shownProducts = filteredProducts.slice(0, limit);
+
+  useEffect(() => { setLimit(PAGE_SIZE); }, [query, filter, brandFilter, categoryFilter, supplierFilter]);
+  useEffect(() => {
+    if (!sentinelRef.current || limit >= filteredProducts.length) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit((current) => Math.min(current + PAGE_SIZE, filteredProducts.length));
+    }, { rootMargin: '360px' });
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [limit, filteredProducts.length]);
 
   const setDraft = (productId, field, value) => {
     setDrafts((current) => ({ ...current, [String(productId)]: { ...current[String(productId)], [field]: value } }));
@@ -90,14 +112,24 @@ export default function ShopManager({ products, suppliers, prices, brands, onRef
         <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm"><strong className="text-lg">{liveCount}</strong><span className="ml-2 text-muted-foreground">products live in shop</span></div>
       </header>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2">
         <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground">
           <Search className="h-4 w-4 shrink-0"/><input className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a product by name or barcode"/>
         </label>
-        <div className="flex rounded-xl border border-border bg-card p-1">
-          {[['all', 'All'], ['shown', 'In shop'], ['hidden', 'Not listed']].map(([value, label]) => <button key={value} onClick={() => setFilter(value)} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold sm:flex-none ${filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>)}
+        <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
+          <span className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground"><SlidersHorizontal className="h-4 w-4"/>Filters</span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:flex xl:flex-1">
+            <select aria-label="Filter by brand" value={brandFilter} onChange={(event) => setBrandFilter(event.target.value)} className="h-10 rounded-lg border border-border bg-card px-3 text-xs text-foreground"><option value="all">All brands</option><option value="none">No brand</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</select>
+            <select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="h-10 rounded-lg border border-border bg-card px-3 text-xs text-foreground"><option value="all">All categories</option><option value="none">No category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
+            <select aria-label="Filter by supplying vendor" value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)} className="h-10 rounded-lg border border-border bg-card px-3 text-xs text-foreground"><option value="all">All supplying vendors</option><option value="none">No vendor assigned</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select>
+            <div className="flex rounded-lg border border-border bg-card p-1">
+              {[['all', 'All'], ['shown', 'In shop'], ['hidden', 'Not listed']].map(([value, label]) => <button key={value} onClick={() => setFilter(value)} className={`flex-1 rounded-md px-3 py-2 text-xs font-semibold ${filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>)}
+            </div>
+          </div>
         </div>
       </div>
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{shownProducts.length} of {filteredProducts.length} matching products loaded</span>{(brandFilter !== 'all' || categoryFilter !== 'all' || supplierFilter !== 'all' || filter !== 'all' || query) && <button className="font-semibold text-foreground underline" onClick={() => {setQuery('');setFilter('all');setBrandFilter('all');setCategoryFilter('all');setSupplierFilter('all');}}>Clear filters</button>}</div>
 
       <div className="grid gap-3 xl:grid-cols-2">
         {shownProducts.map((product) => {
@@ -114,7 +146,7 @@ export default function ShopManager({ products, suppliers, prices, brands, onRef
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-sm font-bold">{product.name_en || product.name_kh}</h2>{draft.shop_visible && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-bold text-emerald-700"><Eye className="h-3 w-3"/>Listed</span>}</div>
                   {product.name_kh && <p className="mt-1 truncate text-xs text-muted-foreground">{product.name_kh}</p>}
-                  <p className="mt-1 text-[11px] text-muted-foreground">{brandNames.get(String(product.brand_id)) || 'No brand'}{product.barcode ? ` · ${product.barcode}` : ''}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{brandNames.get(String(product.brand_id)) || 'No brand'} · {categoryNames.get(String(product.category_id)) || 'No category'}{product.barcode ? ` · ${product.barcode}` : ''}</p>
                 </div>
                 <label className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-2 text-xs font-semibold">
                   <input type="checkbox" checked={draft.shop_visible} onChange={(event) => setDraft(product.id, 'shop_visible', event.target.checked)} className="accent-rose-700"/>
@@ -146,7 +178,8 @@ export default function ShopManager({ products, suppliers, prices, brands, onRef
           );
         })}
       </div>
-      {!shownProducts.length && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">No products match this view.</div>}
+      {shownProducts.length > 0 && limit < filteredProducts.length && <div ref={sentinelRef} className="py-5 text-center text-xs text-muted-foreground">Loading more products…</div>}
+      {!filteredProducts.length && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">No products match this view.</div>}
     </section>
   );
 }

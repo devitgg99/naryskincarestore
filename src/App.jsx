@@ -293,6 +293,7 @@ function AdminApp() {
             suppliers={suppliers}
             prices={prices}
             brands={brands}
+            categories={categories}
             onRefresh={refreshPricingData}
             showToast={showToast}
           />
