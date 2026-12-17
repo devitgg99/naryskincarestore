@@ -11,6 +11,9 @@ import ProductMatrixTable from './pricing/components/ProductMatrixTable';
 import EditPriceStockDialog from './pricing/components/EditPriceStockDialog';
 import AddSupplierDialog from './pricing/components/AddSupplierDialog';
 import ProductFormDialog from './pricing/components/ProductFormDialog';
+import { Button } from '@/components/ui/button';
+
+const DEFAULT_PAGE_SIZE = 50;
 
 export default function PricingTable({ products, suppliers, prices, brands = [], categories = [], onRefresh, showToast }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -18,6 +21,8 @@ export default function PricingTable({ products, suppliers, prices, brands = [],
   const [selectedBrandFilter, setSelectedBrandFilter] = useState('all');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
   const [viewLayoutMode, setViewLayoutMode] = useState('matrix'); // 'matrix' or 'cards'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingCell, setEditingCell] = useState(null); // { product, supplier, priceObj }
   const [editPrice, setEditPrice] = useState('');
   const [editStock, setEditStock] = useState('');
@@ -295,6 +300,22 @@ export default function PricingTable({ products, suppliers, prices, brands = [],
     [products, searchTerm, selectedBrandFilter, selectedCategoryFilter, selectedSupplierFilter, priceMap]
   );
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, selectedBrandFilter, selectedCategoryFilter, selectedSupplierFilter, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const pageProducts = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredProducts.slice(start, start + pageSize);
+  }, [filteredProducts, currentPage, pageSize]);
+  const firstVisibleProduct = filteredProducts.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const lastVisibleProduct = Math.min(currentPage * pageSize, filteredProducts.length);
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   const handleAutoGenerateBarcodeForAdd = () => {
     const code = generateUniqueBarcode(products);
     setNewProductBarcode(code);
@@ -553,7 +574,7 @@ export default function PricingTable({ products, suppliers, prices, brands = [],
 
       {viewLayoutMode === 'cards' ? (
         <ProductMobileCards
-          filteredProducts={filteredProducts}
+          filteredProducts={pageProducts}
           suppliers={suppliers}
           selectedSupplierFilter={selectedSupplierFilter}
           brandMap={brandMap}
@@ -567,7 +588,7 @@ export default function PricingTable({ products, suppliers, prices, brands = [],
         />
       ) : (
         <ProductMatrixTable
-          filteredProducts={filteredProducts}
+          filteredProducts={pageProducts}
           suppliers={suppliers}
           selectedSupplierFilter={selectedSupplierFilter}
           brandMap={brandMap}
@@ -581,6 +602,53 @@ export default function PricingTable({ products, suppliers, prices, brands = [],
           onDeleteSupplier={handleDeleteSupplier}
         />
       )}
+
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card/60 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span>
+            Showing <strong className="text-foreground">{firstVisibleProduct}–{lastVisibleProduct}</strong> of{' '}
+            <strong className="text-foreground">{filteredProducts.length}</strong> products
+          </span>
+          <label className="flex items-center gap-2">
+            <span>Per page</span>
+            <select
+              value={pageSize}
+              onChange={(event) => setPageSize(Number(event.target.value))}
+              className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              aria-label="Products per page"
+            >
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={currentPage <= 1}
+            onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+            className="h-8 px-3 text-xs"
+          >
+            Previous
+          </Button>
+          <span className="min-w-20 text-center text-xs text-muted-foreground">
+            Page {currentPage} of {totalPages}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={currentPage >= totalPages}
+            onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+            className="h-8 px-3 text-xs"
+          >
+            Next
+          </Button>
+        </div>
+      </div>
 
       <EditPriceStockDialog
         editingCell={editingCell}
