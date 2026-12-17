@@ -58,6 +58,13 @@ const ensureTrailingEmptyLineItem = (items) => {
   return hasLineItemContent(last) ? [...items, createEmptyLineItem()] : items;
 };
 
+const getCurrentLocalDate = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
+
 const resolveCatalogItemPricing = (productId, products, productSupplierPrices) => {
   const prod = products.find((p) => p.id === productId);
   const sps = productSupplierPrices[productId] || [];
@@ -319,6 +326,7 @@ export default function InvoiceBuilder({
     setDraftName(draft.name || 'Order #1');
     setInvoiceNumber(resolvedInvoiceNumber);
     setSelectedCustomerId(draft.customer_id || '');
+    setInvoiceDate(getCurrentLocalDate());
     const draftCustomer = customers.find((c) => String(c.id) === String(draft.customer_id));
     setInvoiceCustomerName(draftCustomer?.name || '');
     setInvoicePhone(draftCustomer?.phone || '');
@@ -335,6 +343,7 @@ export default function InvoiceBuilder({
 
   // 1. Initial load of drafts & multi-device sync listeners
   useEffect(() => {
+    setInvoiceDate(getCurrentLocalDate());
     let isMounted = true;
     const initDrafts = async () => {
       try {
@@ -1328,8 +1337,6 @@ export default function InvoiceBuilder({
           <form onSubmit={handleSaveInvoice} className="lg:col-span-2 space-y-6 min-w-0">
             <InvoiceHeaderCard
               draftName={draftName}
-              setDraftName={setDraftName}
-              onNewDraft={handleNewDraft}
               selectedCustomerId={selectedCustomerId}
               customers={customers}
               onCustomerChange={handleCustomerChange}

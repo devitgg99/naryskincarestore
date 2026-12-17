@@ -1,4 +1,4 @@
-import { PauseCircle, RefreshCw, Truck } from 'lucide-react';
+import { RefreshCw, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -12,8 +12,6 @@ import { TEMPLATE_IDS } from '../invoiceUtils';
  */
 export default function InvoiceHeaderCard({
   draftName,
-  setDraftName,
-  onNewDraft,
   selectedCustomerId,
   customers,
   onCustomerChange,
@@ -46,28 +44,6 @@ export default function InvoiceHeaderCard({
           </Badge>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-muted-foreground">Draft Label:</span>
-          <Input
-            type="text"
-            value={draftName}
-            onChange={(e) => setDraftName(e.target.value)}
-            placeholder="e.g. Table 2, Phone order..."
-            className="h-7 text-xs w-36 sm:w-44 bg-card border-input"
-            title="Customize label for this draft order"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onNewDraft}
-            className="h-7 text-xs px-2.5 gap-1 text-muted-foreground hover:text-foreground"
-            title="Park current invoice and start a new invoice with a fresh ID"
-          >
-            <PauseCircle className="w-3 h-3 text-amber-400" />
-            <span className="hidden sm:inline">Hold &amp; New</span>
-          </Button>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
